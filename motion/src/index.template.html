@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One Shape</title>
+<style>
+@font-face{font-family:"Geist";src:url(data:font/woff2;base64,__FONT_B64__) format("woff2");font-weight:100 900;font-style:normal;font-display:block}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#E8E6E1}
+#frame{position:relative;width:1440px;height:1440px;overflow:hidden;background:#E8E6E1;font-family:"Geist",sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
+#cam{position:absolute;left:720px;top:720px;width:0;height:0;transform-origin:0 0}
+#shape{position:absolute;left:0;top:0;overflow:hidden}
+#origin{position:absolute;left:0;top:0;width:0;height:0}
+.L{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
+.a{position:absolute;left:0;top:0;white-space:nowrap;transform-origin:0 0}
+svg{display:block;overflow:visible}
+#cursor{position:absolute;left:0;top:0;width:24px;height:24px;transform-origin:0 0}
+</style>
+</head>
+<body>
+<div id="frame">
+  <div id="cam"><div id="shape"><div id="origin"></div></div></div>
+  <svg id="cursor" viewBox="0 0 24 24" width="24" height="24" style="filter:drop-shadow(0 1.2px 1.6px rgba(0,0,0,.28))">
+    <path d="M5.5 3.2 L5.5 19.6 L9.6 15.6 L12.4 21.4 L15 20.2 L12.3 14.5 L18 14.5 Z" fill="#0A0A0A" stroke="#FFFFFF" stroke-width="1.4" stroke-linejoin="round"/>
+  </svg>
+</div>
+<script>
+"use strict";
+/* ------------------------------------------------------------------ *
+ *  Everything visible is a pure function of t. seek(t) writes every   *
+ *  dynamic style from scratch; nothing is read back between frames.   *
+ * ------------------------------------------------------------------ */
+const GRID = __BEATS_JSON__;            // measured beat grid (seconds from loop downbeat)
+const PERIOD = GRID.period;
+const LOOP = GRID.loop;                 // 28 beats = 7 bars
+const NB = GRID.beats.length - 1;       // 28
+
+function T(b) {                          // beat index -> seconds, on the measured grid
+  if (b >= 0 && b <= NB) {
+    const i = Math.min(NB - 1, Math.floor(b)), f = b - i;
+    return GRID.beats[i] + (GRID.beats[i + 1] - GRID.beats[i]) * f;
+  }
+  return b * PERIOD;
+}
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, f) => a + (b - a) * f;
+const wrap = t => ((t % LOOP) + LOOP) % LOOP;
+
+/* Closed-form step response of a mass-spring-damper, 0 -> 1. */
+function S(t, w, z) {
+  if (t <= 0) return 0;
+  if (w > 5000) return 1;
+  if (z >= 1) return 1 - Math.exp(-w * t) * (1 + w * t);
+  const wd = w * Math.sqrt(1 - z * z);
+  return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t));
+}
+
+/* A value whose target changes many times = sum of one spring per change.
+ * Events repeat every LOOP, so the sum includes the previous cycle and the
+ * value (and its velocity) at t = LOOP equals the value at t = 0.          */
+function track(events, w0 = 15, z0 = 0.86) {
+  const ev = events.map(e => ({ t: T(e[0]), v: e[1], w: e[2] ?? w0, z: e[3] ?? z0 }))
+                   .sort((a, b) => a.t - b.t);
+  const init = ev[ev.length - 1].v;
+  let prev = init;
+  const d = ev.map(e => { const o = { t: e.t, dv: e.v - prev, w: e.w, z: e.z }; prev = e.v; return o; })
+              .filter(e => e.dv !== 0);
+  return t => {
+    let v = init;
+    for (let k = -1; k <= 0; k++)
+      for (const e of d) { const tt = t - e.t - k * LOOP; if (tt > 0) v += e.dv * S(tt, e.w, e.z); }
+    return v;
+  };
+}
+
+/* Content enter/exit. Exit starts at the morph and is fast; enter waits
+ * ENTER_DELAY so swapped text never overlaps at readable opacity.       */
+const ENTER_DELAY = 0.10;
+function vis(t, eb, xb) {
+  let best = { a: 0, i: 0, o: 1 };
+  for (let k = -1; k <= 1; k++) {
+    const tt = t - k * LOOP;
+    const i = S(tt - T(eb) - ENTER_DELAY, 22, 1);
+    const o = S(tt - T(xb), 40, 1);
+    const a = i * (1 - o);
+    if (a > best.a) best = { a, i, o };
+  }
+  return best;
+}
+function applyVis(el, v, extraScale = 1) {
+  if (v.a < 0.002) { el.style.visibility = "hidden"; return false; }
+  el.style.visibility = "visible";
+  el.style.opacity = v.a.toFixed(4);
+  const blur = 9 * (1 - v.i) + 9 * v.o;
+  el.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : "none";
+  const s = (0.955 + 0.045 * v.i) * (1 - 0.03 * v.o) * extraScale;
+  el.style.transform = `scale(${s.toFixed(5)})`;
+  return true;
+}
+
+/* ---------------- colors ---------------- */
+const INK = [10, 10, 10], PAPER = [255, 255, 255];
+const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const mixc = (a, b, f) => [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)];
+const GRAY_D = "#8E8E8E";                // secondary text on black
+const GRAY_L = "#8B8984";                // secondary text on white (warm)
+
+/* ---------------- DOM helpers (static structure, built once) ---------------- */
+const $ = id => document.getElementById(id);
+const origin = $("origin"), shapeEl = $("shape"), camEl = $("cam"), cursorEl = $("cursor");
+function mk(parent, html) {
+  const t = document.createElement("template");
+  t.innerHTML = html.trim();
+  const n = t.content.firstElementChild;
+  parent.appendChild(n);
+  return n;
+}
+function layer() { return mk(origin, `<div class="L"></div>`); }
+/* place an element at world (x,y) with anchor (ax,ay) in its own box */
+function at(el, x, y, ax = 0.5, ay = 0.5, s = 1) {
+  el.style.transform = `translate(${x}px,${y}px) scale(${s}) translate(${-ax * 100}%,${-ay * 100}%)`;
+}
+const STROKE = 2.25;                     // every line icon: 2.25 world px
+function icon(d, size, color) {
+  const sw = (STROKE * 24 / size).toFixed(3);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+}
+const IC = {
+  arrow: "M5 12h14M13 6l6 6-6 6",
+  check: "M6.5 12.5l3.5 3.5 7.5-8",
+  speaker: "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8",
+  search: "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM20 20l-4.8-4.8",
+  cmd: "M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z",
+  save: "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6",
+  share: "M12 15V4M8 8l4-4 4 4M5 13v7h14v-7",
+  folder: "M4 6h6l2 2h8v11H4z",
+  sliders: "M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4",
+  circleCheck: "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM8.5 12.2l2.5 2.5 4.6-5",
+};
+
+/* ================================================================== *
+ *  TIMELINE (beats). 0 = loop downbeat. 28 beats = one loop.         *
+ * ================================================================== */
+// shape
+const W = track([[1, 268, 30, 1], [2, 72], [5, 380], [6, 560], [11, 520], [15, 128], [17, 480], [20, 600], [23, 560], [26, 300], [27, 280]]);
+const H = track([[1, 69, 30, 1], [2, 72], [5, 64], [6, 280], [11, 88], [15, 72], [20, 400], [23, 72], [24, 264, 18, 0.9], [24.5, 132, 18, 0.9], [26, 64], [27, 72]]);
+const R = track([[2, 36], [5, 32], [6, 40], [11, 44], [15, 36], [20, 32], [23, 20], [26, 32], [27, 36]]);
+const SHAPE_INK = track([[15, 1, 32, 1], [16, 0, 32, 1], [17, 1, 32, 1], [26, 0, 32, 1]]);
+const CAM = track([[2, 3.6], [5, 2.4], [6, 1.7], [11, 1.85], [15, 3.4], [17, 2.1], [20, 1.55], [23, 1.65], [26, 2.6], [27, 2.8]], 8.5, 1);
+
+// pointer presses [down, up] in beats
+const PRESSES = [[1, 2], [7, 7.15], [8, 10], [12, 14], [16, 16.15], [18, 18.15], [19, 19.15], [23, 23.15]];
+const PRESS = track(PRESSES.flatMap(([d, u]) => [[d, 1, 45, 1], [u, 0, 35, 1]]));
+const pressOf = i => { const [d, u] = PRESSES[i]; return t => S(t - T(d), 45, 1) - S(t - T(u), 35, 1); };
+
+// player scrub
+const P_TRACK0 = -252, P_TRACKW = 504, P_Y = 10, P0 = 0.24, RATE = 0.045, DUR = 200;
+const thumbX = p => P_TRACK0 + p * P_TRACKW;
+const P_GRAB = P0 + RATE * (T(8) - T(7));
+// volume
+const V_TRACK0 = -176, V_TRACKW = 336, V0 = 0.64;
+const rubber = o => 90 * (1 - 1 / (1 + o / 160));
+
+// chart geometry
+const CH = { x0: -272, y0: -70, w: 544, h: 220 };
+const DATA = [3.10, 3.42, 3.22, 3.78, 3.55, 3.98, 4.12, 3.86, 4.41, 4.82, 4.58, 5.08];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const PT = DATA.map((v, i) => [i * CH.w / 11, CH.h - 12 - (v - 2.9) / (5.2 - 2.9) * (CH.h - 30)]);
+const HOV_A = 6, HOV_B = 9;
+const ptWorld = i => [CH.x0 + PT[i][0], CH.y0 + PT[i][1]];
+
+// cursor (world coordinates of the arrow tip)
+const CUR_X = track([
+  [2.05, 118, 9, 1], [5.7, 6, 10, 1], [7.25, thumbX(P_GRAB), 12, 1], [9, thumbX(0.72), 9, 1],
+  [10.55, V_TRACK0 + V0 * V_TRACKW + 2, 10, 1], [12, V_TRACK0 + V_TRACKW + 2, 10, 1], [13, V_TRACK0 + V_TRACKW + 152, 7, 1],
+  [14.5, 18, 10, 1], [17.15, 2, 13, 1], [18.15, 150, 13, 1],
+  [20.25, ptWorld(HOV_A)[0], 10, 1], [21.6, ptWorld(HOV_B)[0], 11, 1], [22.3, 256, 13, 1],
+  [23.3, 330, 8, 1], [27, 66, 9, 1]]);
+const CUR_Y = track([
+  [2.05, 66, 9, 1], [5.7, 96, 10, 1], [7.25, P_Y + 2, 12, 1], [9, P_Y + 2, 9, 1],
+  [10.55, 3, 10, 1], [14.5, 8, 10, 1],
+  [20.25, ptWorld(HOV_A)[1] + 2, 10, 1], [21.6, ptWorld(HOV_B)[1] + 2, 11, 1], [22.3, -154, 13, 1],
+  [23.3, 150, 8, 1], [27, 16, 9, 1]]);
+
+function scrubP(t) {
+  const t7 = T(7), t8 = T(8), t10 = T(10);
+  if (t < t7) return P0;
+  if (t < t8) return P0 + RATE * (t - t7);
+  const grabOff = CUR_X(t8) - thumbX(P_GRAB);
+  const raw = tt => clamp((CUR_X(tt) - grabOff - P_TRACK0) / P_TRACKW, 0, 1);
+  if (t < t10) return raw(t);                          // direct manipulation
+  return Math.min(1, raw(t10) + RATE * (t - t10));     // playback resumes from the drop point
+}
+function volume(t) {
+  const t12 = T(12), t14 = T(14);
+  if (t < t12) return { v: V0, s: 0 };
+  const grabOff = CUR_X(t12) - (V_TRACK0 + V0 * V_TRACKW);
+  const raw = tt => (CUR_X(tt) - grabOff - V_TRACK0) / V_TRACKW;
+  if (t < t14) { const r = raw(t); return { v: clamp(r, 0, 1), s: rubber(Math.max(0, r - 1) * V_TRACKW) }; }
+  const r = raw(t14), s0 = rubber(Math.max(0, r - 1) * V_TRACKW);
+  return { v: clamp(r, 0, 1), s: s0 * (1 - S(t - t14, 16, 0.8)) };   // springs back from wherever it was
+}
+
+// the puck: scrub thumb -> volume thumb -> toggle knob -> tab indicator
+const G_P = track([[5, 0, 9999, 1], [6, 1, 9999, 1], [11, 0, 15, 1]]);
+const G_V = track([[11, 1, 15, 1], [15, 0, 15, 1]]);
+const PK_L = track([[5, thumbX(0) - 8, 9999, 1], [11, V_TRACK0 - 12], [15, -56], [16, 0, 13, 0.9], [17, -232, 22, 0.9], [18, -76, 13, 0.9], [19, 80, 13, 0.9]]);
+const PK_R = track([[5, thumbX(0) + 8, 9999, 1], [11, V_TRACK0 + 12], [15, 0], [16, 56, 22, 0.9], [17, -80, 13, 0.9], [18, 76, 22, 0.9], [19, 232, 22, 0.9]]);
+const PK_T = track([[5, P_Y - 8, 9999, 1], [11, -12], [15, -28]]);
+const PK_B = track([[5, P_Y + 8, 9999, 1], [11, 12], [15, 28]]);
+const PK_REST = track([[5, 16, 9999, 1], [11, 24], [15, 56], [17, 152, 22, 0.9]]);
+const PK_GROW = track([[8, 4, 30, 0.9], [10, 0, 22, 0.9], [12, 4, 30, 0.9], [14, 0, 22, 0.9]]);
+const PK_INK = track([[5, 1, 9999, 1], [15, 0, 32, 1], [16, 1, 32, 1], [17, 0, 32, 1]]);  // 1 = white
+
+// chart hover
+const HOV_IDX = track([[20, HOV_A, 9999, 1], [21.6, HOV_B, 11, 0.95]]);
+const HOV_ON = track([[20, 0, 9999, 1], [21, 1, 26, 1], [23, 0, 40, 1]]);
+
+/* ================================================================== *
+ *  LAYERS                                                            *
+ * ================================================================== */
+// button
+const Lbtn = layer();
+const btnRow = mk(Lbtn, `<div class="a" style="display:flex;align-items:center;gap:10px;color:#fff;font-size:20px;font-weight:520;letter-spacing:-0.01em">Continue${icon(IC.arrow, 20, "#fff")}</div>`);
+at(btnRow, 0, 0);
+
+// loader
+const Lload = layer();
+const loadSvg = mk(Lload, `<svg class="a" width="44" height="44" viewBox="0 0 44 44">
+  <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="${STROKE}"/>
+  <circle id="arc" cx="22" cy="22" r="18" fill="none" stroke="#fff" stroke-width="${STROKE}" stroke-linecap="round"/></svg>`);
+at(loadSvg, 0, 0);
+const arcEl = loadSvg.querySelector("#arc");
+const CIRC = 2 * Math.PI * 18;
+
+// check
+const Lcheck = layer();
+const checkSvg = mk(Lcheck, `<svg class="a" width="36" height="36" viewBox="0 0 24 24" fill="none"><path d="${IC.check}" stroke="#fff" stroke-width="${(STROKE * 24 / 36).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1 1"/></svg>`);
+at(checkSvg, 0, 0);
+const checkPath = checkSvg.querySelector("path");
+
+// dynamic island
+const Lisl = layer();
+const islArt = mk(Lisl, `<div class="a" style="width:36px;height:36px;border-radius:10px;background:#2A2A2A;display:flex;align-items:center;justify-content:center"><div style="width:12px;height:12px;border-radius:6px;background:#fff"></div></div>`);
+at(islArt, -160, 0);
+const islTitle = mk(Lisl, `<div class="a" style="color:#fff;font-size:15px;font-weight:520;letter-spacing:-0.01em">Morning Static</div>`);
+at(islTitle, -130, 0, 0, 0.5);
+const islBars = [0, 1, 2, 3].map(i => mk(Lisl, `<div class="a" style="width:3px;border-radius:2px;background:#fff"></div>`));
+
+// player
+const Lpl = layer();
+const plArt = mk(Lpl, `<div class="a" style="width:88px;height:88px;border-radius:16px;background:#262626;display:flex;align-items:center;justify-content:center">
+  <div style="width:46px;height:46px;border-radius:23px;border:${STROKE}px solid rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center"><div style="width:12px;height:12px;border-radius:6px;background:#fff"></div></div></div>`);
+at(plArt, -208, -70);
+const plTitle = mk(Lpl, `<div class="a" style="color:#fff;font-size:22px;font-weight:600;letter-spacing:-0.02em">Morning Static</div>`);
+at(plTitle, -144, -88, 0, 0.5);
+const plArtist = mk(Lpl, `<div class="a" style="color:${GRAY_D};font-size:15px;font-weight:450">Low Tide · Kodo</div>`);
+at(plArtist, -144, -60, 0, 0.5);
+const plTrack = mk(Lpl, `<div class="a" style="width:${P_TRACKW}px;height:6px;border-radius:3px;background:rgba(255,255,255,.18)"></div>`);
+at(plTrack, P_TRACK0, P_Y, 0, 0.5);
+const plFill = mk(Lpl, `<div class="a" style="height:6px;border-radius:3px;background:#fff"></div>`);
+const plElapsed = mk(Lpl, `<div class="a" style="color:${GRAY_D};font-size:13px;font-weight:500"></div>`);
+const plRemain = mk(Lpl, `<div class="a" style="color:${GRAY_D};font-size:13px;font-weight:500"></div>`);
+const GLYPH_PREV = "M6 6h2.4v12H6zM19 6v12l-9.6-6z", GLYPH_NEXT = "M18 6h-2.4v12H18zM5 6v12l9.6-6z";
+const plPrev = mk(Lpl, `<svg class="a" width="26" height="26" viewBox="0 0 24 24"><path d="${GLYPH_PREV}" fill="#fff"/></svg>`);
+at(plPrev, -92, 92);
+const plNext = mk(Lpl, `<svg class="a" width="26" height="26" viewBox="0 0 24 24"><path d="${GLYPH_NEXT}" fill="#fff"/></svg>`);
+at(plNext, 92, 92);
+const plPlay = mk(Lpl, `<div class="a" style="width:60px;height:60px;border-radius:30px;background:#fff;display:flex;align-items:center;justify-content:center">
+  <svg width="26" height="26" viewBox="0 0 24 24"><path id="pp1" fill="#0A0A0A"/><path id="pp2" fill="#0A0A0A"/></svg></div>`);
+const pp1 = plPlay.querySelector("#pp1"), pp2 = plPlay.querySelector("#pp2");
+const PLAY = [[[8, 5], [13, 8.2], [13, 15.8], [8, 19]], [[13, 8.2], [19, 12], [19, 12], [13, 15.8]]];
+const PAUSE = [[[6.8, 5], [10.4, 5], [10.4, 19], [6.8, 19]], [[13.6, 5], [17.2, 5], [17.2, 19], [13.6, 19]]];
+const quad = (A, B, f) => "M" + A.map((p, i) => `${lerp(p[0], B[i][0], f).toFixed(3)} ${lerp(p[1], B[i][1], f).toFixed(3)}`).join("L") + "Z";
+
+// volume
+const Lvol = layer();
+const volIcon = mk(Lvol, `<div class="a">${icon(IC.speaker, 24, "#fff")}</div>`);
+at(volIcon, -216, 0);
+const volTrack = mk(Lvol, `<div class="a" style="height:8px;border-radius:4px;background:rgba(255,255,255,.18)"></div>`);
+const volFill = mk(Lvol, `<div class="a" style="height:8px;border-radius:4px;background:#fff"></div>`);
+const volLabel = mk(Lvol, `<div class="a" style="color:#fff;font-size:16px;font-weight:520;text-align:right;width:52px"></div>`);
+
+// the puck
+const puck = mk(origin, `<div class="a"></div>`);
+
+// tabs (labels drawn twice: ink everywhere, paper inside the indicator window)
+const TABS = [["Overview", -156], ["Activity", 0], ["Chart", 156]];
+const Ltabs = layer();
+TABS.forEach(([s, x]) => at(mk(Ltabs, `<div class="a" style="color:#0A0A0A;font-size:16px;font-weight:520;letter-spacing:-0.01em">${s}</div>`), x, 0));
+const tabWin = mk(Ltabs, `<div class="a" style="overflow:hidden"></div>`);
+const tabWinInner = mk(tabWin, `<div class="L"></div>`);
+TABS.forEach(([s, x]) => at(mk(tabWinInner, `<div class="a" style="color:#fff;font-size:16px;font-weight:520;letter-spacing:-0.01em">${s}</div>`), x, 0));
+
+// chart
+const Lch = layer();
+at(mk(Lch, `<div class="a" style="color:${GRAY_L};font-size:15px;font-weight:500">Revenue</div>`), -268, -160, 0, 0.5);
+at(mk(Lch, `<div class="a" style="display:flex;align-items:center;gap:12px">
+  <span style="color:#0A0A0A;font-size:36px;font-weight:600;letter-spacing:-0.03em">$48.2k</span>
+  <span style="color:#0A0A0A;font-size:13px;font-weight:560;background:#EFEDE9;border-radius:8px;padding:4px 8px">+12.4%</span></div>`), -268, -122, 0, 0.5);
+const chSearch = mk(Lch, `<div class="a" style="width:44px;height:44px;border-radius:22px;box-shadow:inset 0 0 0 1px #E2DFD9;display:flex;align-items:center;justify-content:center">${icon(IC.search, 20, "#0A0A0A")}</div>`);
+const CH_SEARCH = [254, -154];
+let pathD = "";
+PT.forEach((p, i) => {
+  if (i === 0) { pathD += `M${p[0]} ${p[1]}`; return; }
+  const p0 = PT[i - 2] || PT[i - 1], p1 = PT[i - 1], p2 = p, p3 = PT[i + 1] || p;
+  const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+  const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+  pathD += `C${c1[0].toFixed(2)} ${c1[1].toFixed(2)} ${c2[0].toFixed(2)} ${c2[1].toFixed(2)} ${p2[0].toFixed(2)} ${p2[1].toFixed(2)}`;
+});
+const grid = [0, 1, 2, 3].map(k => `<line x1="0" x2="${CH.w}" y1="${(k * (CH.h - 1) / 3).toFixed(1)}" y2="${(k * (CH.h - 1) / 3).toFixed(1)}" stroke="#ECE9E4" stroke-width="1"/>`).join("");
+const chSvg = mk(Lch, `<svg class="a" width="${CH.w}" height="${CH.h}" viewBox="0 0 ${CH.w} ${CH.h}">${grid}
+  <path id="line" d="${pathD}" fill="none" stroke="#0A0A0A" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+at(chSvg, CH.x0, CH.y0, 0, 0);
+const lineEl = chSvg.querySelector("#line");
+const LINE_LEN = lineEl.getTotalLength();
+const LINE_TAB = [];                                   // x -> y lookup, computed once
+for (let i = 0; i <= 600; i++) { const q = lineEl.getPointAtLength(LINE_LEN * i / 600); LINE_TAB.push([q.x, q.y]); }
+function lineY(x) {
+  for (let i = 1; i < LINE_TAB.length; i++)
+    if (LINE_TAB[i][0] >= x) { const a = LINE_TAB[i - 1], b = LINE_TAB[i]; return lerp(a[1], b[1], (x - a[0]) / Math.max(1e-6, b[0] - a[0])); }
+  return LINE_TAB[LINE_TAB.length - 1][1];
+}
+[0, 3, 6, 9, 11].forEach(i => at(mk(Lch, `<div class="a" style="color:${GRAY_L};font-size:12px;font-weight:500">${MONTHS[i]}</div>`), CH.x0 + PT[i][0], 176, i === 11 ? 1 : i === 0 ? 0 : 0.5, 0.5));
+const chGuide = mk(Lch, `<div class="a" style="width:1px;height:${CH.h}px;background:#D3CFC8"></div>`);
+const chDot = mk(Lch, `<div class="a" style="width:14px;height:14px;border-radius:7px;background:#fff;box-shadow:inset 0 0 0 ${STROKE}px #0A0A0A"></div>`);
+const chTip = mk(Lch, `<div class="a" style="background:#0A0A0A;border-radius:10px;height:34px;width:104px"></div>`);
+const fmtK = v => "$" + Math.round(v * 1000).toLocaleString("en-US");
+const tipText = [HOV_A, HOV_B].map(i => mk(chTip, `<div class="a" style="display:flex;gap:6px;align-items:baseline;color:#fff;font-size:14px;font-weight:600">${fmtK(DATA[i])}<span style="color:#9A9A9A;font-size:12px;font-weight:500">${MONTHS[i]}</span></div>`));
+tipText.forEach(e => at(e, 52, 17));
+
+// command palette
+const Lk = layer();
+const kSearch = mk(Lk, `<div class="a">${icon(IC.search, 20, "#0A0A0A")}</div>`);
+const kPlace = mk(Lk, `<div class="a" style="color:${GRAY_L};font-size:17px;font-weight:450">Search commands…</div>`);
+const kInput = mk(Lk, `<div class="a" style="display:flex;align-items:center;color:#0A0A0A;font-size:17px;font-weight:500"><span id="ktxt"></span><span id="kcar" style="display:inline-block;width:2px;height:20px;margin-left:1px;background:#0A0A0A;border-radius:1px"></span></div>`);
+const kTxt = kInput.querySelector("#ktxt"), kCar = kInput.querySelector("#kcar");
+// keycap glyphs are typography, not icons: their stroke matches the 12px/560 text stem (1.3 px), not the 2.25 px icon set
+const CMD_GLYPH = "M9 7.2a1.8 1.8 0 1 0-1.8 1.8h9.6a1.8 1.8 0 1 0-1.8-1.8v9.6a1.8 1.8 0 1 0 1.8-1.8H7.2a1.8 1.8 0 1 0 1.8 1.8z";
+const kbd = (letter, col, border) => `<div style="display:flex;align-items:center;gap:1px;height:24px;padding:0 6px;border-radius:6px;box-shadow:inset 0 0 0 1px ${border};color:${col};font-size:12px;font-weight:560"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="${(1.3 * 24 / 13).toFixed(3)}" stroke-linejoin="round"><path d="${CMD_GLYPH}"/></svg>${letter}</div>`;
+const kChip = mk(Lk, `<div class="a">${kbd("K", GRAY_L, "#E2DFD9")}</div>`);
+const kDiv = mk(Lk, `<div class="a" style="width:560px;height:1px;background:#EEEBE6"></div>`);
+const ROWS = [["Save changes", IC.save, "S"], ["Share project", IC.share, ""], ["Search files", IC.folder, ""], ["Settings", IC.sliders, ","]];
+const kRows = ROWS.map(([label, ic, key], i) => {
+  const row = mk(Lk, `<div class="a" style="width:544px;height:40px;border-radius:10px"></div>`);
+  const ink = mk(row, `<div class="a" style="display:flex;align-items:center;gap:12px;color:#0A0A0A;font-size:16px;font-weight:500">${icon(ic, 20, "#0A0A0A")}${label}</div>`);
+  at(ink, 14, 20, 0, 0.5);
+  const paper = mk(row, `<div class="a" style="display:flex;align-items:center;gap:12px;color:#fff;font-size:16px;font-weight:500">${icon(ic, 20, "#fff")}${label}</div>`);
+  at(paper, 14, 20, 0, 0.5);
+  let hint = null, hintP = null;
+  if (key) {
+    hint = mk(row, `<div class="a">${kbd(key, GRAY_L, "#E2DFD9")}</div>`); at(hint, 530, 20, 1, 0.5);
+    hintP = mk(row, `<div class="a">${kbd(key, "#BDBDBD", "#3A3A3A")}</div>`); at(hintP, 530, 20, 1, 0.5);
+  }
+  return { row, ink, paper, hint, hintP };
+});
+
+// toast
+const Ltoast = layer();
+at(mk(Ltoast, `<div class="a" style="display:flex;align-items:center;gap:10px;color:#fff;font-size:17px;font-weight:520;letter-spacing:-0.01em">${icon(IC.circleCheck, 22, "#fff")}Changes saved</div>`), 0, 0);
+
+/* ================================================================== *
+ *  seek(t)                                                           *
+ * ================================================================== */
+const show = (el, on) => { el.style.visibility = on ? "visible" : "hidden"; };
+function seek(tIn) {
+  const t = wrap(tIn);
+
+  /* ---- drags first: they feed the shape ---- */
+  const p = scrubP(t);
+  const vol = volume(t);
+  const s = (t >= T(11) && t < T(16)) ? vol.s : 0;
+
+  /* ---- the one shape ---- */
+  const w = W(t) + s, h = H(t) - s * 0.08;
+  const r = Math.min(R(t), w / 2, h / 2);
+  const offX = s / 2;
+  const ink = clamp(SHAPE_INK(t), 0, 1);
+  const bg = mixc(INK, PAPER, ink);
+  shapeEl.style.width = w.toFixed(3) + "px";
+  shapeEl.style.height = h.toFixed(3) + "px";
+  shapeEl.style.borderRadius = r.toFixed(3) + "px";
+  shapeEl.style.background = rgb(bg);
+  shapeEl.style.transform = `translate(${(-w / 2 + offX).toFixed(3)}px,${(-h / 2).toFixed(3)}px)`;
+  shapeEl.style.boxShadow = `0 1px 2px rgba(0,0,0,${(0.06 + 0.04 * (1 - ink)).toFixed(3)}), 0 14px 36px -12px rgba(0,0,0,${(0.22 - 0.06 * ink).toFixed(3)}), inset 0 0 0 1px rgba(0,0,0,${(0.05 * ink).toFixed(3)})`;
+  origin.style.transform = `translate(${(w / 2 - offX).toFixed(3)}px,${(h / 2).toFixed(3)}px)`;
+
+  /* ---- camera ---- */
+  const cam = CAM(t);
+  const camX = offX * 0.5;
+  camEl.style.transform = `scale(${cam.toFixed(5)}) translate(${(-camX).toFixed(3)}px,0px)`;
+
+  /* ---- button ---- */
+  if (applyVis(Lbtn, vis(t, -1, 2), 1 - 0.035 * pressOf(0)(t))) {}
+
+  /* ---- loader ---- */
+  if (applyVis(Lload, vis(t, 2, 4))) {
+    const frac = 0.22 + 0.48 * S(t - T(3), 14, 0.9);
+    arcEl.setAttribute("stroke-dasharray", `${(CIRC * frac).toFixed(3)} ${CIRC.toFixed(3)}`);
+    const ang = -90 + 360 * 1.35 * (t - T(2)) + 140 * S(t - T(3), 14, 0.9);
+    arcEl.setAttribute("transform", `rotate(${ang.toFixed(3)} 22 22)`);
+  }
+
+  /* ---- check ---- */
+  if (applyVis(Lcheck, vis(t, 4, 5))) {
+    checkPath.setAttribute("stroke-dashoffset", (1 - S(t - T(4) - 0.04, 16, 1)).toFixed(4));
+  }
+
+  /* ---- island ---- */
+  if (applyVis(Lisl, vis(t, 5, 6))) {
+    const bi = Math.floor(t / PERIOD), since = t - bi * PERIOD;
+    const pulse = Math.exp(-since / 0.16);
+    [0.55, 1, 0.75, 0.9].forEach((k, i) => {
+      const hh = 5 + 15 * k * (0.35 + 0.65 * pulse);
+      islBars[i].style.height = hh.toFixed(2) + "px";
+      at(islBars[i], 146 + i * 7, 0);
+    });
+  }
+
+  /* ---- player ---- */
+  if (applyVis(Lpl, vis(t, 6, 11))) {
+    plFill.style.width = (p * P_TRACKW).toFixed(3) + "px";
+    at(plFill, P_TRACK0, P_Y, 0, 0.5);
+    const el = Math.round(p * DUR), rem = DUR - el;
+    plElapsed.textContent = `${Math.floor(el / 60)}:${String(el % 60).padStart(2, "0")}`;
+    plRemain.textContent = `-${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, "0")}`;
+    at(plElapsed, P_TRACK0, 38, 0, 0.5);
+    at(plRemain, P_TRACK0 + P_TRACKW, 38, 1, 0.5);
+    const m = S(t - T(7), 24, 0.9);
+    pp1.setAttribute("d", quad(PLAY[0], PAUSE[0], m));
+    pp2.setAttribute("d", quad(PLAY[1], PAUSE[1], m));
+    at(plPlay, 0, 92, 0.5, 0.5, 1 - 0.08 * pressOf(1)(t));
+  }
+
+  /* ---- volume ---- */
+  if (applyVis(Lvol, vis(t, 11, 15))) {
+    const tw = V_TRACKW + s;
+    volTrack.style.width = tw.toFixed(3) + "px";
+    at(volTrack, V_TRACK0, 0, 0, 0.5);
+    volFill.style.width = (vol.v * V_TRACKW + s * vol.v).toFixed(3) + "px";
+    at(volFill, V_TRACK0, 0, 0, 0.5);
+    volLabel.textContent = Math.round(vol.v * 100) + "%";
+    at(volLabel, 236 + s, 0, 1, 0.5);
+  }
+
+  /* ---- puck ---- */
+  {
+    const pv = vis(t, 6, 20);
+    if (pv.a < 0.002) show(puck, false);
+    else {
+      show(puck, true);
+      const g = PK_GROW(t);
+      const drive = G_P(t) * (p * P_TRACKW) + G_V(t) * (vol.v * V_TRACKW + s);
+      let L = PK_L(t) + drive - g, Rr = PK_R(t) + drive + g, Tt = PK_T(t) - g, B = PK_B(t) + g;
+      const stretch = Math.max(0, (Rr - L) - (PK_REST(t) + 2 * g));
+      const squash = Math.min(stretch * 0.07, 6);
+      Tt += squash; B -= squash;
+      const pw = Rr - L, ph = B - Tt;
+      const col = mixc(INK, PAPER, clamp(PK_INK(t), 0, 1));
+      puck.style.width = pw.toFixed(3) + "px";
+      puck.style.height = ph.toFixed(3) + "px";
+      puck.style.borderRadius = (Math.min(pw, ph) / 2).toFixed(3) + "px";
+      puck.style.background = rgb(col);
+      puck.style.opacity = pv.a.toFixed(4);
+      const blur = 9 * (1 - pv.i) + 9 * pv.o;
+      puck.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : "none";
+      puck.style.boxShadow = (t > T(14.5) && t < T(17.5)) ? "0 1px 3px rgba(0,0,0,.18)" : "none";
+      at(puck, L, Tt, 0, 0);
+      // tabs: paper labels inside the indicator window
+      tabWin.style.width = pw.toFixed(3) + "px";
+      tabWin.style.height = ph.toFixed(3) + "px";
+      tabWin.style.borderRadius = (Math.min(pw, ph) / 2).toFixed(3) + "px";
+      at(tabWin, L, Tt, 0, 0);
+      tabWinInner.style.transform = `translate(${(-L).toFixed(3)}px,${(-Tt).toFixed(3)}px)`;
+    }
+  }
+  applyVis(Ltabs, vis(t, 17, 20));
+
+  /* ---- chart ---- */
+  if (applyVis(Lch, vis(t, 20, 23))) {
+    const d = S(t - T(20) - 0.06, 9, 1);
+    lineEl.setAttribute("stroke-dasharray", `${LINE_LEN.toFixed(2)} ${LINE_LEN.toFixed(2)}`);
+    lineEl.setAttribute("stroke-dashoffset", (LINE_LEN * (1 - d)).toFixed(3));
+    const hon = clamp(HOV_ON(t), 0, 1.2);
+    const idx = HOV_IDX(t);
+    const lx = idx * CH.w / 11, ly = lineY(lx);
+    const gx = CH.x0 + lx, gy = CH.y0 + ly;
+    chGuide.style.opacity = (Math.min(hon, 1) * 0.9).toFixed(4);
+    at(chGuide, gx, CH.y0, 0.5, 0);
+    chDot.style.opacity = Math.min(hon, 1).toFixed(4);
+    at(chDot, gx, gy, 0.5, 0.5, 0.6 + 0.4 * hon);
+    chTip.style.opacity = Math.min(hon, 1).toFixed(4);
+    at(chTip, gx, gy - 16, 0.5, 1, 0.9 + 0.1 * hon);
+    const u = (idx - HOV_A) / (HOV_B - HOV_A);
+    const aA = clamp(1 - u / 0.42, 0, 1), aB = clamp((u - 0.58) / 0.42, 0, 1);
+    tipText[0].style.opacity = aA.toFixed(4); tipText[0].style.filter = aA < 0.999 ? `blur(${(5 * (1 - aA)).toFixed(2)}px)` : "none";
+    tipText[1].style.opacity = aB.toFixed(4); tipText[1].style.filter = aB < 0.999 ? `blur(${(5 * (1 - aB)).toFixed(2)}px)` : "none";
+    at(chSearch, CH_SEARCH[0], CH_SEARCH[1], 0.5, 0.5, 1 - 0.08 * pressOf(7)(t));
+  }
+
+  /* ---- command palette ---- */
+  if (applyVis(Lk, vis(t, 23, 26))) {
+    const top = -H(t) / 2;
+    const rowY = top + 36;
+    at(kSearch, -250, rowY);
+    const typed = t >= T(24.5) ? "sa" : t >= T(24) ? "s" : "";
+    const lastKey = t >= T(24.5) ? T(24.5) : t >= T(24) ? T(24) : T(23.15);
+    kTxt.textContent = typed;
+    const focus = S(t - T(23.15), 40, 1);
+    const blinkOn = ((t - lastKey) % (2 * PERIOD)) < PERIOD ? 1 : 0;
+    kCar.style.opacity = (focus * blinkOn * (1 - S(t - T(25), 40, 1))).toFixed(3);
+    kPlace.style.opacity = (1 - S(t - T(24), 60, 1)).toFixed(4);
+    at(kPlace, -224, rowY, 0, 0.5);
+    at(kInput, -225, rowY, 0, 0.5);
+    at(kChip, 260, rowY, 1, 0.5);
+    const listOn = S(t - T(24), 24, 1);
+    kDiv.style.opacity = listOn.toFixed(4);
+    at(kDiv, -280, top + 72, 0, 0);
+    const enter = S(t - T(25), 30, 1);
+    kRows.forEach((R_, i) => {
+      let a = S(t - T(24) - 0.035 * i - 0.04, 24, 1);
+      let blur = 6 * (1 - a);
+      if (i > 0) { const o = S(t - T(24.5), 40, 1); a *= 1 - o; blur += 8 * o; }
+      R_.row.style.opacity = a.toFixed(4);
+      R_.row.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : "none";
+      at(R_.row, -272, top + 80 + i * 44, 0, 0);
+      if (i === 0) {
+        R_.row.style.background = rgb(mixc([240, 238, 234], INK, enter));
+        R_.ink.style.opacity = (1 - enter).toFixed(4);
+        R_.paper.style.opacity = enter.toFixed(4);
+        if (R_.hint) { R_.hint.style.opacity = (1 - enter).toFixed(4); R_.hintP.style.opacity = enter.toFixed(4); }
+        at(R_.row, -272, top + 80, 0, 0, 1 - 0.015 * Math.sin(Math.PI * clamp((t - T(25)) / 0.16, 0, 1)));
+      } else {
+        R_.row.style.background = "transparent";
+        R_.paper.style.opacity = "0";
+        if (R_.hintP) R_.hintP.style.opacity = "0";
+      }
+    });
+  }
+
+  /* ---- toast ---- */
+  applyVis(Ltoast, vis(t, 26, 27));
+
+  /* ---- cursor (screen space; never scaled by the camera) ---- */
+  const cx = CUR_X(t), cy = CUR_Y(t);
+  const sx = 720 + (cx - camX) * cam, sy = 720 + cy * cam;
+  const k = (Math.max(17, 24 * Math.pow(cam, 0.85)) / 24) * (1 - 0.13 * clamp(PRESS(t), 0, 1));  // world-sized, follows the zoom
+  cursorEl.style.transform = `translate(${sx.toFixed(3)}px,${sy.toFixed(3)}px) scale(${k.toFixed(5)}) translate(-5.5px,-3.2px)`;
+}
+
+window.seek = seek;
+window.LOOP = LOOP;
+window.PERIOD = PERIOD;
+window.T = T;
+window.ready = document.fonts.ready.then(() => { seek(0); return document.fonts.check('500 16px "Geist"'); });
+if (!navigator.webdriver) {                       // live preview in a normal browser
+  const t0 = performance.now();
+  const loop = () => { seek(((performance.now() - t0) / 1000) % LOOP); requestAnimationFrame(loop); };
+  window.ready.then(loop);
+}
+</script>
+</body>
+</html>
