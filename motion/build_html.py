@@ -15,7 +15,9 @@ def main(beats_json, out):
     font = base64.b64encode((ROOT / "fonts/Geist-Variable.woff2").read_bytes()).decode()
     b = json.load(open(beats_json))
     grid = {"period": b["period"], "loop": b["loop"], "beats": b["beats"], "bpm": b["bpm"]}
-    html = tpl.replace("__FONT_B64__", font).replace("__BEATS_JSON__", json.dumps(grid))
+    mix = ROOT / "build/mix.wav"
+    audio = base64.b64encode(mix.read_bytes()).decode() if mix.exists() else ""
+    html = tpl.replace("__FONT_B64__", font).replace("__BEATS_JSON__", json.dumps(grid)).replace("__AUDIO_B64__", audio)
     pathlib.Path(out).write_text(html, encoding="utf-8")
     print(f"wrote {out} ({len(html) / 1024:.0f} KiB), loop {grid['loop']:.4f}s @ {grid['bpm']} BPM")
 

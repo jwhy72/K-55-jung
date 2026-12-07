@@ -7,6 +7,12 @@
 @font-face{font-family:"Geist";src:url(data:font/woff2;base64,__FONT_B64__) format("woff2");font-weight:100 900;font-style:normal;font-display:block}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:#E8E6E1}
+/* live preview only (never in the renderer): fit the 1440 frame to the window, sound toggle */
+.live body{height:100vh;overflow:hidden}
+.live #frame{position:absolute;left:50%;top:50%;transform-origin:0 0}
+#snd{position:fixed;right:16px;bottom:16px;height:44px;padding:0 16px 0 14px;border:0;border-radius:22px;background:#0A0A0A;color:#fff;font:500 15px "Geist",sans-serif;display:none;align-items:center;gap:8px;cursor:pointer}
+#snd:focus-visible{outline:2px solid #0A0A0A;outline-offset:3px}
+.live #snd{display:flex}
 #frame{position:relative;width:1440px;height:1440px;overflow:hidden;background:#E8E6E1;font-family:"Geist",sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
 #cam{position:absolute;left:720px;top:720px;width:0;height:0;transform-origin:0 0}
 #shape{position:absolute;left:0;top:0;overflow:hidden}
@@ -24,6 +30,7 @@ svg{display:block;overflow:visible}
     <path d="M5.5 3.2 L5.5 19.6 L9.6 15.6 L12.4 21.4 L15 20.2 L12.3 14.5 L18 14.5 Z" fill="#0A0A0A" stroke="#FFFFFF" stroke-width="1.4" stroke-linejoin="round"/>
   </svg>
 </div>
+<button id="snd" type="button" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/></svg><span>Sound on</span></button>
 <script>
 "use strict";
 /* ------------------------------------------------------------------ *
@@ -553,9 +560,45 @@ window.LOOP = LOOP;
 window.PERIOD = PERIOD;
 window.T = T;
 window.ready = document.fonts.ready.then(() => { seek(0); return document.fonts.check('500 16px "Geist"'); });
-if (!navigator.webdriver) {                       // live preview in a normal browser
-  const t0 = performance.now();
-  const loop = () => { seek(((performance.now() - t0) / 1000) % LOOP); requestAnimationFrame(loop); };
+if (!navigator.webdriver) {                       // live preview in a normal browser (the renderer never runs this)
+  document.documentElement.classList.add("live");
+  const frame = $("frame"), btn = $("snd"), label = btn.querySelector("span");
+  const fit = () => {
+    const k = Math.min(innerWidth, innerHeight) / 1440;
+    frame.style.transform = `scale(${k}) translate(-720px,-720px)`;
+  };
+  fit();
+  addEventListener("resize", fit);
+  // clock: wall time when muted; the audio clock when sound is on, so picture and sound stay locked
+  let t0 = performance.now(), ctx = null, src = null, aStart = 0, buf = null, offset = 0;
+  const now = () => src ? (ctx.currentTime - aStart) : (performance.now() - t0) / 1000 + offset;
+  const AUDIO = "__AUDIO_B64__";
+  async function soundOn() {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      await ctx.resume();
+      if (!buf) {
+        const bin = atob(AUDIO), u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        buf = await ctx.decodeAudioData(u8.buffer);
+      }
+      const at = wrap(now());
+      src = ctx.createBufferSource();
+      src.buffer = buf; src.loop = true; src.loopStart = 0; src.loopEnd = Math.min(LOOP, buf.duration);
+      src.connect(ctx.destination);
+      aStart = ctx.currentTime + 0.03 - at;
+      src.start(ctx.currentTime + 0.03, at);
+      btn.setAttribute("aria-pressed", "true"); label.textContent = "Sound off";
+    } catch (e) { src = null; label.textContent = "Sound unavailable"; }
+  }
+  function soundOff() {
+    offset = wrap(now()); t0 = performance.now();
+    try { src.stop(); } catch (e) {}
+    src = null;
+    btn.setAttribute("aria-pressed", "false"); label.textContent = "Sound on";
+  }
+  btn.addEventListener("click", () => (src ? soundOff() : soundOn()));
+  const loop = () => { seek(wrap(now())); requestAnimationFrame(loop); };
   window.ready.then(loop);
 }
 </script>
