@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 세컨드 브레인</title>
+<meta name="claude:search" content="개인 지식 관리 앱으로, 문서·회의록·아이디어를 넣으면 요약, 결정과 이유, 포기한 대안, 담당자와 마감일, 미해결 문제를 추출해 과거 자료와 자동 연결합니다. 보관함, 별자리 같은 그래프 뷰, 검색, 질의(주제 정리·과거 결정·회의 준비·프로젝트 경과), 효과 측정 화면을 갖춘 어두운 보라색 톤의 옵시디언(Obsidian)형 세컨드 브레인입니다.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css">
+<style>
+/* VOICE: 조용하고 정확한 업무 도구, 기록의 근거를 끝까지 보여줌
+   IDEA: 밤하늘 별자리처럼 과거 자료가 이어지는 개인 금고(Vault)
+   PICTURE: 노트·프로젝트 허브가 연결된 그래프 뷰, 노트마다 결정·이유·대안 카드
+   COLOUR/TYPE: 남색 밤 바탕 #0d1020, 보라 강조 #8b7cf6, 자료 적·아이디어 황·업무기록 청 / Pretendard 4단계
+   LAYOUT: 좌측 금고 사이드바 + 우측 작업면, 600px 이하에서 상단 탭으로 접힘 */
+:root{color-scheme:dark;--bg:#0b0e1c;--pane:#11152a;--card:#161b33;--line:#252b4a;--ink:#e7e9f5;--dim:#9aa0c3;--acc:#8b7cf6;--red:#f05d5e;--yel:#f2b84b;--blu:#5b8def;--grn:#4fd18b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Pretendard,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);grid-template-rows:auto 1fr;min-height:100vh}
+.top{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);background:#0e1124}
+.dots{display:flex;gap:6px}.dots i{width:11px;height:11px;border-radius:50%;background:#ff5f57}.dots i:nth-child(2){background:#febc2e}.dots i:nth-child(3){background:#28c840}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700}
+.logo{width:24px;height:24px;border-radius:7px;background:linear-gradient(140deg,#9d8cff,#5b4bd6);display:grid;place-items:center}
+.sync{margin-left:auto;font-size:13px;color:var(--grn);border:1px solid #23573d;border-radius:99px;padding:2px 10px;background:#0f2a1d}
+.sync.off{color:var(--yel);border-color:#5a4a1f;background:#2a220e}
+aside{border-right:1px solid var(--line);padding:14px 10px;background:var(--pane);display:flex;flex-direction:column;gap:4px}
+.lab{font-size:13px;color:var(--dim);margin:12px 8px 4px;font-weight:600}
+.nav{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:6px 10px;border:0;border-radius:8px;background:none;text-align:left;color:var(--ink)}
+.nav:hover{background:#1b2040}.nav.on{background:#221f4a;box-shadow:inset 3px 0 0 var(--acc)}
+.nav svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8}
+.nav .n{margin-left:auto;font-size:13px;color:var(--dim)}
+.sw{width:10px;height:10px;border-radius:3px;flex:none}
+.tags{display:flex;flex-wrap:wrap;gap:5px;padding:0 6px}
+.tag{font-size:13px;border:1px solid var(--line);background:#1a1f3b;border-radius:6px;padding:2px 7px;color:#c9cbe8}
+button.tag:hover{border-color:var(--acc)}
+main{padding:clamp(16px,3vw,32px);overflow:auto}
+h1{font-size:clamp(26px,3.4vw,34px);line-height:1.1;margin:0 0 6px;text-wrap:balance}
+h2{font-size:19px;margin:0 0 10px}
+.crumb{font-size:13px;color:var(--dim);margin-bottom:6px}
+.sub{color:var(--dim);margin:0 0 18px;max-width:70ch}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.kpi b{display:block;font-size:30px;line-height:1.1}.kpi span{font-size:13px;color:var(--dim)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--dim);font-weight:600}
+td.r,th.r{text-align:right;white-space:nowrap}
+.due{white-space:nowrap}.late{color:var(--red);font-weight:600}
+.btn{min-height:44px;padding:8px 16px;border-radius:9px;border:1px solid var(--line);background:#1d2244}
+.btn:hover{border-color:var(--acc)}
+.btn.p{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.btn.s{min-height:36px;padding:4px 12px;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input[type=text],input[type=date],input[type=number],select,textarea{width:100%;font-size:16px;background:#0f1328;border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+textarea{min-height:260px;resize:vertical;line-height:1.6}
+label.f{display:block;font-size:14px;color:var(--dim);margin:12px 0 5px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:13px;border-radius:99px;padding:2px 9px;background:#1c2142;white-space:nowrap}
+.list{list-style:none;margin:0;padding:0}
+.list li{padding:9px 0;border-bottom:1px solid var(--line)}
+.list li:last-child{border:0}
+a.lk{color:#b7aefc;text-decoration:none;cursor:pointer}a.lk:hover{text-decoration:underline}
+.muted{color:var(--dim);font-size:14px}
+.dec{border-left:3px solid var(--acc);padding:8px 12px;margin:10px 0;background:#1a1d3d;border-radius:0 8px 8px 0}
+.dec .why{color:#cfd2ee}.dec .no{color:#f0a3a3;font-size:14px}.dec .res{color:#9be3bb;font-size:14px}
+.warn{border:1px solid #6a5420;background:#2a220f;color:#f6d79a;border-radius:10px;padding:12px 14px;margin:12px 0}
+.body{white-space:pre-wrap;background:#0f1328;border:1px solid var(--line);border-radius:10px;padding:14px;font-size:15px}
+.fig{position:relative;min-height:520px;height:calc(100vh - 230px);border:1px solid var(--line);border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#2a2160 0%,#15143a 45%,#0b0e1c 100%)}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.gfoot{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--dim);background:#0d1022cc;border-radius:8px;padding:3px 10px}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.legend button{border:1px solid var(--line);background:#141938;border-radius:99px;padding:4px 12px;min-height:36px;font-size:14px;display:flex;gap:6px;align-items:center}
+.legend button.off{opacity:.4}
+.dotc{width:9px;height:9px;border-radius:50%}
+.modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.mode{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px;min-height:44px}
+.mode.on{border-color:var(--acc);background:#211e4a}
+.mode b{display:block;font-size:15px}.mode span{font-size:13px;color:var(--dim)}
+.res-sec{margin-top:18px}
+mark{background:#4a3f9a;color:#fff;border-radius:3px;padding:0 2px}
+.toast{position:fixed;right:16px;bottom:16px;background:#221f4a;border:1px solid var(--acc);padding:10px 16px;border-radius:10px;opacity:0;transform:translateY(8px);transition:.25s;pointer-events:none;z-index:9}
+.toast.on{opacity:1;transform:none}
+.modal{position:fixed;inset:0;background:#0009;display:none;place-items:center;z-index:8;padding:16px}
+.modal.on{display:grid}
+.modal .card{max-width:420px;width:100%}
+.note-s{font-size:13px;color:var(--dim);margin-top:4px}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:900px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.modes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){
+ .app{grid-template-columns:1fr}
+ aside{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:6px}
+ aside .lab,aside .tags,aside .fold{display:none}
+ .nav{flex:none;width:auto}.nav .n{display:none}
+ .g2{grid-template-columns:1fr}
+ .fig{height:62vh;min-height:380px}
+ .dots{display:none}
+}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--dim);white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="app">
+ <header class="top">
+  <div class="dots"><i></i><i></i><i></i></div>
+  <div class="brand"><span class="logo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.6 10.7l6.8-3.4M8.6 13.3l6.8 3.4"/></svg></span>세컨드 브레인</div>
+  <span class="sync" id="sync">● 저장됨</span>
+ </header>
+ <aside id="side">
+  <div class="lab">VAULT</div>
+  <button class="nav" data-v="vault"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>보관함</button>
+  <button class="nav" data-v="graph"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 11l7.4-3.8M8.3 13l7.4 3.8"/></svg>그래프</button>
+  <button class="nav" data-v="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>검색</button>
+  <button class="nav" data-v="ask"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 10h6"/></svg>질문하기</button>
+  <button class="nav" data-v="new"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>새 노트</button>
+  <button class="nav" data-v="metrics"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>효과 측정</button>
+  <div class="lab">FOLDERS</div>
+  <div class="fold" id="folders"></div>
+  <div class="lab">TAGS</div>
+  <div class="tags" id="tags"></div>
+ </aside>
+ <main id="main" tabindex="-1"></main>
+</div>
+<div class="modal" id="modal"><div class="card"><p id="mtext"></p><div class="row"><button class="btn p" id="mok">확인</button><button class="btn" id="mno">취소</button></div></div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+
+<script>
+{
+const FOLD={자료:'#f05d5e',아이디어:'#f2b84b',업무기록:'#5b8def'};
+const HUB='#a78bfa';
+const KEY='secondbrain.v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const uid=()=>'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+/* ---------- 추출 엔진 (규칙 기반, 오프라인) ---------- */
+const P={
+ sum:/^(요약|핵심)\s*[:：]\s*/, proj:/^(프로젝트|과제)\s*[:：]\s*/, ppl:/^(참석자?|관련자|담당자들)\s*[:：]\s*/,
+ dec:/^(결정|결론|확정)\s*[:：]\s*/, why:/^(이유|근거|왜)\s*[:：]\s*/, alt:/^(대안|기각|포기한?\s*대안)\s*[:：]\s*/,
+ res:/^(결과|성과)\s*[:：]\s*/, act:/^(할\s*일|액션|다음\s*행동|todo)\s*[:：]\s*/i, open:/^(미해결|이슈|확인\s*필요|오픈)\s*[:：]\s*/,
+ req:/^(요청|요구)\s*[:：]\s*/, hold:/^(보류\s*사유|보류)\s*[:：]\s*/
+};
+function parseAct(t){
+ let owner='',due='';
+ const o=t.match(/@([가-힣A-Za-z0-9_]+)/)||t.match(/담당\s*[:：]?\s*([가-힣A-Za-z]+)/);if(o)owner=o[1];
+ const d=t.match(/(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})/);
+ if(d)due=d[1]+'-'+d[2].padStart(2,'0')+'-'+d[3].padStart(2,'0');
+ else{const m=t.match(/(\d{1,2})\/(\d{1,2})\s*(까지|마감)?/);if(m)due=new Date().getFullYear()+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0')}
+ const task=t.replace(/^\[\s?\]\s*/,'').replace(/@[가-힣A-Za-z0-9_]+/g,'').replace(/담당\s*[:：]?\s*[가-힣A-Za-z]+/,'').replace(/\d{4}[-.\/]\d{1,2}[-.\/]\d{1,2}|\b\d{1,2}\/\d{1,2}\b/g,'').replace(/\s*(까지|마감)\s*$/,'').replace(/\s{2,}/g,' ').trim();
+ return{task:task||t.trim(),owner,due,done:false};
+}
+function extract(body){
+ const r={summary:'',project:'',people:[],tags:[],decisions:[],actions:[],open:[],requests:[],hold:''};
+ let cur=null;const plain=[];
+ const newDec=w=>{cur={what:w,why:'',rejected:[],result:''};r.decisions.push(cur)};
+ for(let raw of String(body).split('\n')){
+  let l=raw.trim().replace(/^[-*•·]\s*/,'');if(!l)continue;
+  if(/^\[\s?\]/.test(l)){r.actions.push(parseAct(l));continue}
+  let m;
+  if(m=l.match(P.sum)){r.summary=l.slice(m[0].length);continue}
+  if(m=l.match(P.proj)){r.project=l.slice(m[0].length).trim();continue}
+  if(m=l.match(P.ppl)){r.people.push(...l.slice(m[0].length).split(/[,，·、\/]/).map(s=>s.trim()).filter(Boolean));continue}
+  if(m=l.match(P.dec)){newDec(l.slice(m[0].length));continue}
+  if(m=l.match(P.why)){if(!cur)newDec('(결정 내용 미기재)');cur.why+=(cur.why?' / ':'')+l.slice(m[0].length);continue}
+  if(m=l.match(P.alt)){if(!cur)newDec('(결정 내용 미기재)');cur.rejected.push(l.slice(m[0].length));continue}
+  if(m=l.match(P.res)){if(!cur)newDec('(결정 내용 미기재)');cur.result+=(cur.result?' / ':'')+l.slice(m[0].length);continue}
+  if(m=l.match(P.act)){r.actions.push(parseAct(l.slice(m[0].length)));continue}
+  if(m=l.match(P.open)){r.open.push(l.slice(m[0].length));continue}
+  if(m=l.match(P.req)){r.requests.push(l.slice(m[0].length));continue}
+  if(m=l.match(P.hold)){r.hold=l.slice(m[0].length);continue}
+  // 접두어 없는 문장 휴리스틱
+  if(/(하기로\s*(함|했다|결정)|로\s*결정|으로\s*확정)/.test(l)){newDec(l);continue}
+  if(cur&&!cur.why&&/(때문|위해|므로)/.test(l)){cur.why=l;continue}
+  if(/(까지|마감)/.test(l)&&/\d{1,4}[-\/.]\d{1,2}/.test(l)){r.actions.push(parseAct(l));continue}
+  if(/[?？]$/.test(l)){r.open.push(l);continue}
+  plain.push(l);
+ }
+ const txt=String(body);
+ r.tags=[...new Set([...txt.matchAll(/#([가-힣A-Za-z0-9_]+)/g)].map(x=>x[1]))];
+ for(const x of txt.matchAll(/@([가-힣A-Za-z0-9_]+)/g))r.people.push(x[1]);
+ r.people=[...new Set(r.people)];
+ if(!r.summary){let s=plain.filter(x=>!/^#/.test(x)).join(' ');if(!s){const p=[];if(r.decisions.length)p.push('결정: '+r.decisions.map(d=>d.what).join(', '));if(r.open.length)p.push('미해결: '+r.open[0]);if(!p.length&&r.requests.length)p.push('요청: '+r.requests[0]);s=p.join(' / ')}r.summary=s.length>140?s.slice(0,140)+'…':s}
+ return r;
+}
+
+/* ---------- 유사도 (TF-IDF + 태그·프로젝트 가중) ---------- */
+const STOP=new Set(['그리고','하지만','관련','대한','위해','있음','없음','검토','내용','이번','다음','결정','이유','대안','요약','결과','할일','미해결','요청','프로젝트']);
+function toks(t){
+ const out=[];
+ for(const w of String(t).toLowerCase().match(/[가-힣]+|[a-z0-9]+/g)||[]){
+  if(w.length<2||STOP.has(w))continue;
+  if(/[가-힣]/.test(w)){out.push(w);for(let i=0;i<w.length-1;i++)out.push(w.slice(i,i+2))}else out.push(w);
+ }
+ return out;
+}
+let IDX={vec:{},idf:{}};
+function buildIndex(){
+ const df={},tf={};const N=S.notes.length||1;
+ for(const n of S.notes){const c={};for(const t of toks(n.title+' '+n.title+' '+n.body))c[t]=(c[t]||0)+1;tf[n.id]=c;for(const t in c)df[t]=(df[t]||0)+1}
+ const idf={};for(const t in df)idf[t]=Math.log(1+N/df[t]);
+ const vec={};for(const id in tf){const v={};let nn=0;for(const t in tf[id]){v[t]=(1+Math.log(tf[id][t]))*idf[t];nn+=v[t]**2}nn=Math.sqrt(nn)||1;for(const t in v)v[t]/=nn;vec[id]=v}
+ IDX={vec,idf};
+}
+function vecOf(text){const c={};for(const t of toks(text))c[t]=(c[t]||0)+1;const v={};let nn=0;for(const t in c){v[t]=(1+Math.log(c[t]))*(IDX.idf[t]||Math.log(1+S.notes.length));nn+=v[t]**2}nn=Math.sqrt(nn)||1;for(const t in v)v[t]/=nn;return v}
+function cos(a,b){let s=0;const[x,y]=Object.keys(a).length<Object.keys(b).length?[a,b]:[b,a];for(const t in x)if(y[t])s+=x[t]*y[t];return s}
+function related(n,limit=5,vec){
+ const v=vec||IDX.vec[n.id]||vecOf(n.title+' '+n.body);
+ const out=[];
+ for(const m of S.notes){if(m.id===n.id)continue;
+  const c=cos(v,IDX.vec[m.id]||{});const st=(n.tags||[]).filter(t=>(m.tags||[]).includes(t));const sp=n.project&&n.project===m.project;
+  const sc=c+0.12*st.length+(sp?0.08:0);
+  if(sc>0.14){const why=[];if(st.length)why.push('공통 태그 '+st.map(t=>'#'+t).join(' '));if(sp)why.push('같은 프로젝트');if(c>0.15)why.push('내용 유사 '+Math.round(c*100)+'%');out.push({m,sc,why})}
+ }
+ return out.sort((a,b)=>b.sc-a.sc).slice(0,limit);
+}
+function search(q,limit=20){
+ if(!q.trim())return[];const v=vecOf(q);const ql=q.toLowerCase();
+ return S.notes.map(n=>{let s=cos(v,IDX.vec[n.id]||{});const hay=(n.title+' '+n.body+' '+(n.tags||[]).join(' ')+' '+(n.people||[]).join(' ')+' '+(n.project||'')).toLowerCase();for(const w of ql.split(/\s+/).filter(Boolean))if(hay.includes(w))s+=0.25;return{n,s}}).filter(x=>x.s>0.08).sort((a,b)=>b.s-a.s).slice(0,limit);
+}
+
+/* ---------- 상태 ---------- */
+const SAMPLE=[
+ {f:'자료',d:'2026-02-20',t:'방음벽 기초 형식 비교 조사',b:`프로젝트: ○○선 노반 CM
+요약: 운행선 인접 방음벽 기초 3안(현장타설 말뚝·마이크로파일·직접기초) 시공성·안전성 비교
+- 현장타설 말뚝: 지지력 유리, 대형 천공장비 필요 → 차단작업 시간 내 반입·철수 부담
+- 마이크로파일: 소형 장비, 단계 시공 가능, 인발시험으로 품질 확인 필요
+- 직접기초: 굴착 폭 커서 궤도 인접 토류 대책 필요
+확인 필요: 지지층 깊이별 단가 비교표
+#방음벽 #기초 #운행선`},
+ {f:'업무기록',d:'2026-03-14',t:'3월 공정회의 — 방음벽 기초 시공방안',b:`프로젝트: ○○선 노반 CM
+참석: 발주처 김감독, 시공사 박소장, CM 이책임
+결정: 방음벽 기초를 마이크로파일로 시공
+이유: 야간 차단작업 시간 안에 소형 장비로 반입·시공·철수 가능
+이유: 대형 장비 전도·자재 낙하 리스크 감소
+대안: 현장타설 말뚝 — 천공장비 전도 위험, 차단시간 초과로 기각
+대안: 직접기초 — 궤도 인접 굴착 토류 대책 비용 과다
+할일: 앵커(마이크로파일) 인발시험 계획서 제출 @박소장 2026-03-28
+할일: 통신관로 지장물 이설 협의 @이책임 2026-04-10
+미해결: 통신관로 이설 일정 미확정
+요청: 발주처 — 야간 작업 소음 민원 대책 제출
+#방음벽 #회의 #결정 #차단작업`},
+ {f:'업무기록',d:'2026-05-16',t:'5월 공정회의 — 기초 시공 경과',b:`프로젝트: ○○선 노반 CM
+참석: 발주처 김감독, 시공사 박소장, CM 이책임
+결정: 마이크로파일 시공 방식 유지
+결과: 차단시간 내 1일 6본 시공, 장비 전도 사고 0건
+결과: 인발시험 전수 판정 결과 제출 완료
+미해결: 통신관로 이설 지연으로 2구간 착수 보류
+요청: 발주처 — 야간 작업 소음 민원 대책 재요청
+할일: 소음 저감 방음막 설치 계획 제출 @박소장 2026-12-20
+#방음벽 #회의 #차단작업`},
+ {f:'아이디어',d:'2025-11-05',t:'드론 사진측량으로 기성 물량 자동 산출',b:`프로젝트: ○○선 노반 CM
+요약: 토공 구간을 주 1회 드론 촬영해 점군(point cloud)으로 기성 물량을 자동 산출하는 아이디어
+보류 사유: 운행선 상공 비행 승인 절차가 길고, 철도 보안구역 촬영 제한이 있음
+확인 필요: 비행 승인 소요 기간 단축 가능 여부
+#드론 #측량 #자동화`},
+ {f:'자료',d:'2025-11-02',t:'드론 비행 승인 절차 조사',b:`요약: 철도 인접 구역 드론 비행은 비행 승인과 촬영 허가를 별도로 받아야 하며, 처리 기간이 길어 정기 촬영 운영이 어려움
+- 승인·허가 기관과 처리 기간은 현행 규정 확인 필요
+- 열차 운행 시간대 비행 제한 가능성
+#드론 #승인 #규정`},
+ {f:'자료',d:'2026-03-25',t:'앵커 인발시험 판정 기준 정리',b:`프로젝트: ○○선 노반 CM
+요약: 인발시험은 공사시방서의 시험하중·허용 변위 기준으로 판정하며, 시공사 제출서에 시험 데이터 원본(하중-변위 곡선)이 누락되면 판정 불가
+- 판정 기준치는 해당 공사시방서 조항 확인 필요
+- 제출 항목: 시험 위치도, 하중 단계별 변위, 크리프 측정값
+#인발시험 #품질 #기초`},
+ {f:'아이디어',d:'2026-09-02',t:'점검 사진 균열 자동판독 (OpenCV)',b:`요약: 현장 점검 사진에서 콘크리트 균열 후보를 OpenCV로 자동 표시해 점검 시간을 줄이는 아이디어
+- 원본 사진은 별도 폴더 보존, EXIF 회전 정보 유지
+할일: 샘플 사진 100장 라벨링 @이책임 2026-12-31
+#자동화 #균열 #점검`},
+ {f:'업무기록',d:'2026-10-21',t:'발주처 월간보고 사전 미팅',b:`프로젝트: ○○선 노반 CM
+참석: 발주처 김감독, CM 이책임
+요청: 발주처 — 야간 작업 소음 민원 대책 진행 상황 보고
+요청: 발주처 — 공정 지연 구간 만회 대책
+미해결: 통신관로 이설 지연으로 2구간 착수 보류 지속
+결정: 2구간 착수 전 지장물 이설 완료를 선행 조건으로 확정
+이유: 이설 전 착수 시 관로 손상과 통신 장애 리스크
+#보고 #회의 #지장물`}
+];
+function mkNote(o){const x=extract(o.b);return{id:uid(),folder:o.f,title:o.t,body:o.b,date:o.d,saved:o.d,...x,status:x.hold?'보류':''}}
+let S={notes:[],metrics:{finds:[],reuse:0,asks:0,base:{find:15,redo:4,meet:20,after_meet:''}}};
+let canStore=true;
+function load(){
+ try{const j=localStorage.getItem(KEY);if(j){const d=JSON.parse(j);if(d&&Array.isArray(d.notes)){S=d;S.metrics=Object.assign({finds:[],reuse:0,asks:0,base:{find:15,redo:4,meet:20,after_meet:''}},S.metrics||{});return}}}catch(e){canStore=false}
+ S.notes=SAMPLE.map(mkNote);
+}
+function save(){
+ buildIndex();
+ try{localStorage.setItem(KEY,JSON.stringify(S));canStore=true}catch(e){canStore=false}
+ const s=$('#sync');s.textContent=canStore?'● 저장됨':'● 임시 (저장소 없음)';s.className='sync'+(canStore?'':' off');
+ side();
+}
+const byId=id=>S.notes.find(n=>n.id===id);
+
+/* ---------- 공통 UI ---------- */
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2200)}
+function ask(msg){return new Promise(res=>{$('#mtext').textContent=msg;$('#modal').classList.add('on');$('#mok').onclick=()=>{$('#modal').classList.remove('on');res(true)};$('#mno').onclick=()=>{$('#modal').classList.remove('on');res(false)};$('#mok').focus()})}
+const chipF=f=>`<span class="chip"><span class="dotc" style="background:${FOLD[f]||HUB}"></span>${esc(f)}</span>`;
+const lk=n=>`<a class="lk" href="#note-${esc(n.id)}">${esc(n.title)}</a>`;
+const isLate=d=>d&&d<today();
+function side(){
+ const c={};for(const n of S.notes)c[n.folder]=(c[n.folder]||0)+1;
+ $('#folders').innerHTML=Object.keys(FOLD).map(f=>`<button class="nav" data-folder="${f}"><span class="sw" style="background:${FOLD[f]}"></span>${f}<span class="n">${c[f]||0}</span></button>`).join('');
+ const tc={};for(const n of S.notes)for(const t of n.tags||[])tc[t]=(tc[t]||0)+1;
+ $('#tags').innerHTML=Object.entries(tc).sort((a,b)=>b[1]-a[1]).slice(0,14).map(([t])=>`<button class="tag" data-tag="${esc(t)}">#${esc(t)}</button>`).join('');
+}
+function allActions(){const a=[];for(const n of S.notes)(n.actions||[]).forEach((x,i)=>a.push({...x,n,i}));return a}
+
+/* ---------- 보관함 ---------- */
+function vVault(){
+ const acts=allActions().filter(a=>!a.done).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+ const opens=[];for(const n of S.notes)for(const o of n.open||[])opens.push({o,n});
+ const holds=S.notes.filter(n=>n.status==='보류');
+ let links=0;for(const n of S.notes)links+=related(n,3).length;
+ const recent=[...S.notes].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,6);
+ return `<div class="crumb">내 볼트 › 보관함</div><h1>지식 보관함</h1>
+ <p class="sub">저장한 자료·회의록·아이디어에서 결정, 이유, 다음 행동을 뽑아 서로 연결해 둔 상태입니다. 처음 열면 예시 데이터가 들어 있습니다.</p>
+ <div class="grid g4">
+  <div class="card kpi"><b>${S.notes.length}</b><span>노트</span></div>
+  <div class="card kpi"><b>${links}</b><span>자동 연결</span></div>
+  <div class="card kpi"><b>${acts.length}</b><span>남은 할 일 · 지연 ${acts.filter(a=>isLate(a.due)).length}</span></div>
+  <div class="card kpi"><b>${opens.length}</b><span>미해결 문제</span></div>
+ </div>
+ <form class="card row" id="qa" style="margin:14px 0"><input type="text" id="qai" placeholder="예: 방음벽 기초 관련해 예전에 조사한 자료와 결정을 정리해줘" aria-label="질문" style="flex:1 1 280px"><button class="btn p">질문하기</button></form>
+ <div class="grid g2">
+  <div class="card"><h2>다음 행동</h2>${acts.length?`<table class="stack"><thead><tr><th>할 일</th><th>담당</th><th class="r">마감</th></tr></thead><tbody>${acts.slice(0,8).map(a=>`<tr><td>${esc(a.task)}<div class="note-s">${lk(a.n)}</div></td><td>${esc(a.owner||'미지정')}</td><td class="r due ${isLate(a.due)?'late':''}">${esc(a.due||'—')}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">남은 할 일이 없습니다.</p>'}</div>
+  <div class="card"><h2>미해결 문제</h2>${opens.length?`<ul class="list">${opens.slice(0,8).map(x=>`<li>${esc(x.o)}<div class="note-s">${lk(x.n)} · ${esc(x.n.date)}</div></li>`).join('')}</ul>`:'<p class="muted">미해결 문제가 없습니다.</p>'}</div>
+  <div class="card"><h2>최근 노트</h2><ul class="list">${recent.map(n=>`<li>${chipF(n.folder)} ${lk(n)}<div class="note-s">${esc(n.date)} · ${esc(n.summary)}</div></li>`).join('')}</ul></div>
+  <div class="card"><h2>보류한 아이디어</h2>${holds.length?`<ul class="list">${holds.map(n=>`<li>${lk(n)}<div class="note-s">보류 사유: ${esc(n.hold)}</div></li>`).join('')}</ul>`:'<p class="muted">보류한 아이디어가 없습니다.</p>'}</div>
+ </div>`;
+}
+
+/* ---------- 노트 상세 ---------- */
+function decHTML(d){return `<div class="dec"><b>${esc(d.what)}</b>${d.why?`<div class="why">이유: ${esc(d.why)}</div>`:'<div class="no">이유 미기록 — 보완 필요</div>'}${d.rejected.map(r=>`<div class="no">포기한 대안: ${esc(r)}</div>`).join('')}${d.result?`<div class="res">결과: ${esc(d.result)}</div>`:''}</div>`}
+function vNote(id){
+ const n=byId(id);if(!n)return `<h1>노트를 찾을 수 없습니다</h1><p><a class="lk" href="#vault">보관함으로</a></p>`;
+ const rel=related(n,6);const pastHold=rel.filter(r=>r.m.status==='보류');
+ return `<div class="crumb">내 볼트 › ${esc(n.folder)}</div><h1>${esc(n.title)}</h1>
+ <div class="row" style="margin-bottom:14px">${chipF(n.folder)}<span class="chip">${esc(n.date)}</span>${n.project?`<span class="chip">${esc(n.project)}</span>`:''}${n.status?`<span class="chip" style="color:var(--yel)">보류</span>`:''}${(n.tags||[]).map(t=>`<button class="tag" data-tag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>
+ ${pastHold.length?`<div class="warn"><b>과거에 비슷한 아이디어를 보류한 기록이 있습니다.</b>${pastHold.map(r=>`<div>${lk(r.m)} (${esc(r.m.date)}) — 보류 사유: ${esc(r.m.hold)}</div>`).join('')}<div class="note-s" style="color:#e9c98a">그때와 지금 무엇이 달라졌는지 먼저 확인하세요.</div></div>`:''}
+ <div class="grid g2">
+  <div class="grid" style="align-content:start">
+   <div class="card"><h2>요약</h2><p style="margin:0">${esc(n.summary)||'<span class="muted">요약 없음</span>'}</p>${n.people.length?`<p class="muted" style="margin:8px 0 0">관련자: ${n.people.map(esc).join(', ')}</p>`:''}${n.hold?`<p style="margin:8px 0 0;color:var(--yel)">보류 사유: ${esc(n.hold)}</p>`:''}</div>
+   <div class="card"><h2>결정과 이유</h2>${n.decisions.length?n.decisions.map(decHTML).join(''):'<p class="muted">기록된 결정이 없습니다.</p>'}</div>
+   <div class="card"><h2>다음 행동</h2>${n.actions.length?`<ul class="list">${n.actions.map((a,i)=>`<li><label class="row" style="flex-wrap:nowrap"><input type="checkbox" data-act="${i}" ${a.done?'checked':''} style="width:20px;height:20px"><span style="${a.done?'text-decoration:line-through;color:var(--dim)':''}">${esc(a.task)}</span></label><div class="note-s">담당 ${esc(a.owner||'미지정')} · 마감 <span class="${!a.done&&isLate(a.due)?'late':''}">${esc(a.due||'미지정')}</span></div></li>`).join('')}</ul>`:'<p class="muted">할 일이 없습니다.</p>'}</div>
+   ${n.open.length||n.requests.length?`<div class="card">${n.open.length?`<h2>미해결 문제</h2><ul class="list">${n.open.map(o=>`<li>${esc(o)}</li>`).join('')}</ul>`:''}${n.requests.length?`<h2 style="margin-top:12px">요청 사항</h2><ul class="list">${n.requests.map(o=>`<li>${esc(o)}</li>`).join('')}</ul>`:''}</div>`:''}
+  </div>
+  <div class="grid" style="align-content:start">
+   <div class="card"><h2>연결된 과거 자료</h2>${rel.length?`<ul class="list">${rel.map(r=>`<li>${chipF(r.m.folder)} ${lk(r.m)}<div class="note-s">${esc(r.m.date)} · ${esc(r.why.join(' · '))}</div></li>`).join('')}</ul>`:'<p class="muted">연결된 자료가 없습니다.</p>'}</div>
+   <div class="card"><h2>원문</h2><div class="body">${esc(n.body)}</div></div>
+   <div class="row"><a class="btn" href="#edit-${esc(n.id)}" style="text-decoration:none;display:inline-flex;align-items:center">편집</a><button class="btn" id="del">삭제</button></div>
+  </div>
+ </div>`;
+}
+
+/* ---------- 새 노트 / 편집 ---------- */
+const EX=`프로젝트: ○○선 노반 CM
+요약: 드론 3D 모델로 토공 공정률을 주간 자동 산출하는 아이디어
+- 점군 데이터와 설계 지형을 비교해 기성 물량 산출
+할일: 비행 승인 처리기간 재확인 @이책임 2026-12-24
+확인 필요: 보안구역 촬영 허가 조건이 바뀌었나?
+#드론 #측량 #자동화`;
+let draft=null;
+function vNew(id){
+ const n=id?byId(id):null;
+ const d=draft||{f:n?.folder||'자료',t:n?.title||'',b:n?.body||'',d:n?.date||today()};
+ return `<div class="crumb">내 볼트 › ${n?'편집':'새 노트'}</div><h1>${n?'노트 편집':'새 노트'}</h1>
+ <p class="sub">원문을 그대로 붙여 넣으세요. <b>결정:</b> <b>이유:</b> <b>대안:</b> <b>결과:</b> <b>할일:</b> <b>미해결:</b> <b>요청:</b> <b>보류 사유:</b> 접두어와 @담당자, 날짜(2026-12-24), #태그를 쓰면 추출 정확도가 올라갑니다.</p>
+ <div class="grid g2">
+  <form class="card" id="nf">
+   <div class="grid" style="grid-template-columns:minmax(0,1fr) 150px;gap:10px">
+    <div><label class="f" for="nt">제목</label><input type="text" id="nt" value="${esc(d.t)}" required></div>
+    <div><label class="f" for="nfo">폴더</label><select id="nfo">${Object.keys(FOLD).map(f=>`<option ${f===d.f?'selected':''}>${f}</option>`).join('')}</select></div>
+   </div>
+   <label class="f" for="nd">날짜</label><input type="date" id="nd" value="${esc(d.d)}">
+   <label class="f" for="nb">내용</label><textarea id="nb">${esc(d.b)}</textarea>
+   <div class="row" style="margin-top:12px"><button class="btn p" type="submit">${n?'수정 저장':'저장'}</button>${n?'':'<button class="btn" type="button" id="ex">예시 불러오기</button>'}<a class="btn" href="${n?'#note-'+esc(n.id):'#vault'}" style="text-decoration:none;display:inline-flex;align-items:center">취소</a></div>
+  </form>
+  <div class="card" id="pv" aria-live="polite"></div>
+ </div>`;
+}
+function preview(){
+ const t=$('#nt')?.value||'',b=$('#nb')?.value||'';const pv=$('#pv');if(!pv)return;
+ draft={f:$('#nfo').value,t,b,d:$('#nd').value};
+ if(!b.trim()){pv.innerHTML='<h2>AI 분석 미리보기</h2><p class="muted">내용을 입력하면 요약, 결정과 이유, 다음 행동, 비슷한 과거 자료가 여기에 바로 표시됩니다.</p>';return}
+ const x=extract(b);const eid=(location.hash.match(/^#edit-(.+)/)||[])[1];
+ const rel=related({id:eid||'_new',title:t,body:b,tags:x.tags,project:x.project},5,vecOf(t+' '+t+' '+b));
+ const holds=rel.filter(r=>r.m.status==='보류');
+ pv.innerHTML=`<h2>AI 분석 미리보기</h2>
+ ${holds.length?`<div class="warn"><b>비슷한 아이디어를 보류한 적이 있습니다.</b>${holds.map(r=>`<div>${lk(r.m)} (${esc(r.m.date)}) — ${esc(r.m.hold)}</div>`).join('')}</div>`:''}
+ <p><b>요약</b><br>${esc(x.summary)||'<span class="muted">—</span>'}</p>
+ <p class="muted">프로젝트 ${esc(x.project||'미지정')} · 관련자 ${esc(x.people.join(', ')||'없음')} · 태그 ${esc(x.tags.map(t=>'#'+t).join(' ')||'없음')}</p>
+ ${x.decisions.map(decHTML).join('')}
+ ${x.actions.length?`<p><b>다음 행동</b></p><ul class="list">${x.actions.map(a=>`<li>${esc(a.task)}<div class="note-s">담당 ${esc(a.owner||'미지정')} · 마감 ${esc(a.due||'미지정')}</div></li>`).join('')}</ul>`:''}
+ ${x.open.length?`<p><b>미해결</b></p><ul class="list">${x.open.map(o=>`<li>${esc(o)}</li>`).join('')}</ul>`:''}
+ ${x.hold?`<p style="color:var(--yel)">보류 사유: ${esc(x.hold)}</p>`:''}
+ <p style="margin-top:14px"><b>비슷한 과거 자료 ${rel.length}건</b></p>
+ ${rel.length?`<ul class="list">${rel.map(r=>`<li>${chipF(r.m.folder)} ${lk(r.m)}<div class="note-s">${esc(r.m.date)} · ${esc(r.why.join(' · '))}</div><button class="btn s" type="button" data-reuse="${esc(r.m.id)}" style="margin-top:6px">기존 자료 활용 (재조사 생략)</button></li>`).join('')}</ul>`:'<p class="muted">비슷한 자료가 없습니다. 새 주제입니다.</p>'}`;
+}
+function saveNote(e){
+ e.preventDefault();const eid=(location.hash.match(/^#edit-(.+)/)||[])[1];
+ const t=$('#nt').value.trim(),b=$('#nb').value;if(!t){toast('제목을 입력하세요');return}
+ const x=extract(b);const base={folder:$('#nfo').value,title:t,body:b,date:$('#nd').value||today(),...x,status:x.hold?'보류':''};
+ let n;
+ if(eid&&(n=byId(eid))){const prev=n.actions||[];Object.assign(n,base);n.actions.forEach(a=>{const p=prev.find(q=>q.task===a.task);if(p)a.done=p.done});n.saved=today()}
+ else{n={id:uid(),saved:today(),...base};S.notes.push(n)}
+ draft=null;save();toast('저장하고 과거 자료와 연결했습니다');location.hash='note-'+n.id;
+}
+
+/* ---------- 검색 ---------- */
+let sq='',sT0=0;
+function vSearch(){
+ return `<div class="crumb">내 볼트 › 검색</div><h1>검색</h1><p class="sub">제목·본문·태그·사람·프로젝트를 함께 찾습니다. 검색 시작부터 노트를 열 때까지의 시간이 효과 측정에 기록됩니다.</p>
+ <input type="text" id="sq" value="${esc(sq)}" placeholder="키워드, #태그, 사람 이름" aria-label="검색어" autocomplete="off">
+ <div id="sr" style="margin-top:14px"></div>`;
+}
+function hl(text,q){let s=esc(text);for(const w of q.split(/\s+/).filter(x=>x.length>1)){const e=esc(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');s=s.replace(new RegExp(e,'gi'),m=>`<mark>${m}</mark>`)}return s}
+function renderSR(){
+ const r=$('#sr');if(!r)return;const q=sq.replace(/^#/,'');
+ if(!q.trim()){r.innerHTML='<p class="muted">검색어를 입력하세요. 왼쪽 태그를 눌러도 됩니다.</p>';return}
+ const res=search(q);
+ r.innerHTML=res.length?`<p class="muted">${res.length}건</p><ul class="list">${res.map(({n})=>{const i=n.body.toLowerCase().indexOf(q.toLowerCase().split(/\s+/)[0]);const sn=i>=0?n.body.slice(Math.max(0,i-40),i+90):n.summary;return `<li>${chipF(n.folder)} <a class="lk" href="#note-${esc(n.id)}" data-found="1">${hl(n.title,q)}</a><div class="note-s">${esc(n.date)} · ${hl(sn,q)}</div></li>`}).join('')}</ul>`:'<p class="muted">결과가 없습니다.</p>';
+}
+
+/* ---------- 질문하기 ---------- */
+const MODES=[
+ {k:'topic',t:'주제 정리',d:'예전에 조사한 자료와 아이디어'},
+ {k:'decision',t:'과거 결정',d:'비슷한 상황의 선택과 결과'},
+ {k:'meeting',t:'회의 준비',d:'반복 요청·미해결 문제'},
+ {k:'timeline',t:'프로젝트 경과',d:'처음부터 지금까지 요약'}];
+let aq='',am='topic';
+function vAsk(){
+ return `<div class="crumb">내 볼트 › 질문하기</div><h1>과거 지식에 질문하기</h1><p class="sub">주제, 사람(고객·발주처), 프로젝트 이름을 넣고 용도를 고르세요. 저장된 노트에서 근거를 모아 정리합니다.</p>
+ <div class="modes">${MODES.map(m=>`<button class="mode ${m.k===am?'on':''}" data-mode="${m.k}"><b>${m.t}</b><span>${m.d}</span></button>`).join('')}</div>
+ <form class="row" id="af"><input type="text" id="aq" value="${esc(aq)}" placeholder="예: 방음벽 기초 / 김감독 / ○○선 노반 CM" aria-label="질문 대상" style="flex:1 1 260px"><button class="btn p">정리하기</button></form>
+ <div id="ar"></div>`;
+}
+function answer(){
+ const out=$('#ar');if(!out)return;if(!aq.trim()){out.innerHTML='';return}
+ const q=aq.trim();let hits=search(q,30).map(x=>x.n);
+ const ql=q.toLowerCase();
+ const byPerson=S.notes.filter(n=>(n.people||[]).some(p=>p.toLowerCase().includes(ql))||(n.requests||[]).some(r=>r.toLowerCase().includes(ql)));
+ const byProj=S.notes.filter(n=>(n.project||'').toLowerCase().includes(ql));
+ let h='';
+ if(am==='topic'){
+  if(!hits.length){out.innerHTML='<p class="muted res-sec">관련 자료가 없습니다.</p>';return}
+  for(const f of Object.keys(FOLD)){const g=hits.filter(n=>n.folder===f);if(!g.length)continue;h+=`<div class="card res-sec"><h2>${chipF(f)} ${g.length}건</h2><ul class="list">${g.map(n=>`<li>${lk(n)} <span class="muted">${esc(n.date)}</span><div class="note-s">${esc(n.summary)}</div>${n.hold?`<div class="note-s" style="color:var(--yel)">보류 사유: ${esc(n.hold)}</div>`:''}</li>`).join('')}</ul></div>`}
+  const dec=hits.flatMap(n=>n.decisions.map(d=>({d,n})));
+  if(dec.length)h+=`<div class="card res-sec"><h2>이 주제에서 내린 결정</h2>${dec.map(x=>decHTML(x.d)+`<div class="note-s">${lk(x.n)} · ${esc(x.n.date)}</div>`).join('')}</div>`;
+ }else if(am==='decision'){
+  const dec=hits.flatMap(n=>n.decisions.map(d=>({d,n}))).sort((a,b)=>a.n.date.localeCompare(b.n.date));
+  h=dec.length?`<div class="card res-sec"><h2>비슷한 상황의 과거 결정 ${dec.length}건</h2>${dec.map(x=>`<div class="note-s">${esc(x.n.date)} · ${lk(x.n)}</div>`+decHTML(x.d)).join('')}<p class="muted">결과가 비어 있는 결정은 후속 회의록에 <b>결과:</b>를 남겨 두면 다음 판단에 쓰입니다.</p></div>`:'<p class="muted res-sec">관련 결정 기록이 없습니다.</p>';
+ }else if(am==='meeting'){
+  const pool=[...new Set([...byPerson,...hits])].sort((a,b)=>b.date.localeCompare(a.date));
+  const reqC={};for(const n of pool)for(const r of n.requests||[]){let k=r.trim(),k0;do{k0=k;k=k.replace(/\s*(제출|재요청|요청|진행\s*상황\s*보고|보고|건)$/,'').trim()}while(k!==k0);(reqC[k]=reqC[k]||[]).push(n)}
+  const reqs=Object.entries(reqC).sort((a,b)=>b[1].length-a[1].length);
+  const opens=pool.flatMap(n=>(n.open||[]).map(o=>({o,n})));
+  const acts=pool.flatMap(n=>(n.actions||[]).filter(a=>!a.done).map(a=>({a,n})));
+  h=`<div class="card res-sec"><h2>반복해서 나온 요청</h2>${reqs.length?`<ul class="list">${reqs.map(([k,ns])=>`<li>${esc(k)} <span class="chip" style="${ns.length>1?'color:var(--red)':''}">${ns.length}회</span><div class="note-s">${ns.map(n=>esc(n.date)).join(', ')}</div></li>`).join('')}</ul>`:'<p class="muted">요청 기록 없음</p>'}</div>
+  <div class="card res-sec"><h2>아직 해결하지 못한 문제</h2>${opens.length?`<ul class="list">${opens.map(x=>`<li>${esc(x.o)}<div class="note-s">${lk(x.n)} · ${esc(x.n.date)}</div></li>`).join('')}</ul>`:'<p class="muted">없음</p>'}</div>
+  <div class="card res-sec"><h2>약속한 후속 조치</h2>${acts.length?`<table class="stack"><thead><tr><th>할 일</th><th>담당</th><th class="r">마감</th></tr></thead><tbody>${acts.map(x=>`<tr><td>${esc(x.a.task)}</td><td>${esc(x.a.owner||'미지정')}</td><td class="r due ${isLate(x.a.due)?'late':''}">${esc(x.a.due||'—')}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">없음</p>'}</div>
+  <div class="card res-sec"><h2>최근 나눈 이야기</h2><ul class="list">${pool.slice(0,5).map(n=>`<li>${lk(n)} <span class="muted">${esc(n.date)}</span><div class="note-s">${esc(n.summary)}</div></li>`).join('')}</ul></div>`;
+ }else{
+  const pool=(byProj.length?byProj:hits).slice().sort((a,b)=>a.date.localeCompare(b.date));
+  h=pool.length?`<div class="card res-sec"><h2>${esc(byProj.length?pool[0].project:q)} 경과 — ${pool.length}건, ${esc(pool[0].date)} ~ ${esc(pool[pool.length-1].date)}</h2><ul class="list">${pool.map(n=>`<li><span class="chip">${esc(n.date)}</span> ${chipF(n.folder)} ${lk(n)}<div class="note-s">${esc(n.summary)}</div>${n.decisions.map(d=>`<div class="note-s" style="color:#c7bfff">결정: ${esc(d.what)}${d.result?' → 결과: '+esc(d.result):''}</div>`).join('')}${(n.open||[]).map(o=>`<div class="note-s" style="color:#f0a3a3">미해결: ${esc(o)}</div>`).join('')}</li>`).join('')}</ul></div>`:'<p class="muted res-sec">해당 프로젝트 기록이 없습니다.</p>';
+ }
+ out.innerHTML=h;
+}
+
+/* ---------- 효과 측정 ---------- */
+function vMetrics(){
+ const m=S.metrics;const f=m.finds;const avg=f.length?f.reduce((s,x)=>s+x,0)/f.length/1000:0;
+ const b=m.base;const row=(k,bv,av,u)=>`<tr><td>${k}</td><td class="r">${bv}${u}</td><td class="r">${av}</td></tr>`;
+ return `<div class="crumb">내 볼트 › 효과 측정</div><h1>효과 측정</h1>
+ <p class="sub">도입 전 수치를 적어 두고, 앱 사용 중 자동 기록되는 값과 비교합니다.</p>
+ <div class="grid g4">
+  <div class="card kpi"><b>${f.length?avg.toFixed(1)+'초':'—'}</b><span>평균 자료 찾기 시간 (${f.length}회)</span></div>
+  <div class="card kpi"><b>${m.reuse}</b><span>재조사 생략 (기존 자료 활용)</span></div>
+  <div class="card kpi"><b>${m.asks}</b><span>질문하기 사용</span></div>
+  <div class="card kpi"><b>${S.notes.reduce((s,n)=>s+n.decisions.length,0)}</b><span>이유와 함께 남긴 결정</span></div>
+ </div>
+ <div class="grid g2" style="margin-top:14px">
+ <div class="card"><h2>도입 전 vs 도입 후</h2><table><thead><tr><th>지표</th><th class="r">도입 전</th><th class="r">도입 후</th></tr></thead><tbody>
+  ${row('자료 찾기 1회 시간',esc(b.find),f.length?avg.toFixed(1)+'초':'측정 중','분')}
+  ${row('같은 내용 재조사 (월)',esc(b.redo),m.reuse+'회 생략','회')}
+  ${row('회의 중 과거 상황 설명',esc(b.meet),b.after_meet?esc(b.after_meet)+'분':'입력 필요','분')}
+ </tbody></table></div>
+ <form class="card" id="mf"><h2>기준값 입력</h2>
+  <label class="f" for="b1">도입 전 자료 찾기 시간(분)</label><input type="number" min="0" id="b1" value="${esc(b.find)}">
+  <label class="f" for="b2">도입 전 월 재조사 횟수</label><input type="number" min="0" id="b2" value="${esc(b.redo)}">
+  <label class="f" for="b3">도입 전 회의 과거 설명 시간(분)</label><input type="number" min="0" id="b3" value="${esc(b.meet)}">
+  <label class="f" for="b4">도입 후 회의 과거 설명 시간(분)</label><input type="number" min="0" id="b4" value="${esc(b.after_meet)}">
+  <div class="row" style="margin-top:12px"><button class="btn p">기준값 저장</button></div></form>
+ </div>
+ <div class="card" style="margin-top:14px"><h2>백업과 이전</h2><p class="muted">데이터는 이 브라우저에만 저장됩니다. 다른 PC로 옮기거나 보관하려면 JSON으로 백업하세요.</p>
+  <div class="row"><button class="btn" id="cp">JSON 복사</button><button class="btn" id="dl">JSON 내려받기</button><button class="btn" id="im">JSON 가져오기</button><button class="btn" id="rs">예시 데이터로 초기화</button></div></div>`;
+}
+
+/* ---------- 그래프 ---------- */
+let G=null;const off=new Set();
+function vGraph(){
+ return `<div class="crumb">내 볼트 › 그래프 뷰</div><div class="row" style="justify-content:space-between"><h1>그래프 뷰</h1><span class="chip" id="gcount"></span></div>
+ <div class="legend">${Object.entries(FOLD).map(([f,c])=>`<button data-gf="${f}" class="${off.has(f)?'off':''}"><span class="dotc" style="background:${c}"></span>${f}</button>`).join('')}<button disabled><span class="dotc" style="background:${HUB}"></span>프로젝트 허브</button></div>
+ <div class="fig" id="fig"><canvas id="cv" aria-label="노트 연결 그래프. 점을 누르면 노트가 열립니다."></canvas><div class="gfoot" id="gfoot"></div></div>`;
+}
+function startGraph(){
+ const cv=$('#cv');if(!cv)return;const ctx=cv.getContext('2d');
+ const notes=S.notes.filter(n=>!off.has(n.folder));
+ const nodes=[],idx={};const W0=cv.clientWidth||600,H0=cv.clientHeight||400;
+ const add=(id,o)=>{idx[id]=nodes.length;nodes.push({id,x:W0/2+(Math.random()-.5)*W0*.6,y:H0/2+(Math.random()-.5)*H0*.6,vx:0,vy:0,...o})};
+ const projs=[...new Set(notes.map(n=>n.project).filter(Boolean))];
+ projs.forEach(p=>add('p:'+p,{label:p,c:HUB,r:13,hub:true}));
+ notes.forEach(n=>add(n.id,{label:n.title,c:FOLD[n.folder],r:6+Math.min(6,(n.decisions.length+n.actions.length)),note:n}));
+ const edges=[],seen=new Set();
+ for(const n of notes){
+  if(n.project)edges.push([idx[n.id],idx['p:'+n.project],.5]);
+  for(const r of related(n,3)){if(idx[r.m.id]==null)continue;const k=[n.id,r.m.id].sort().join('|');if(seen.has(k))continue;seen.add(k);edges.push([idx[n.id],idx[r.m.id],Math.min(1,r.sc)])}
+ }
+ $('#gcount').textContent='노드 '+nodes.length;$('#gfoot').textContent='depth 2 · links '+edges.length;
+ let alpha=1,hover=-1,drag=-1,raf=0,W=W0,H=H0;
+ const resize=()=>{const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);alpha=Math.max(alpha,.3);kick()};
+ const stars=Array.from({length:90},()=>[Math.random(),Math.random(),Math.random()*1.2+.2]);
+ function step(){
+  const k=Math.sqrt(W*H/Math.max(1,nodes.length))*.55;
+  for(let i=0;i<nodes.length;i++){const a=nodes[i];for(let j=i+1;j<nodes.length;j++){const b=nodes[j];let dx=a.x-b.x,dy=a.y-b.y,d2=dx*dx+dy*dy||.01;const f=k*k/d2*.6;const d=Math.sqrt(d2);dx/=d;dy/=d;a.vx+=dx*f;a.vy+=dy*f;b.vx-=dx*f;b.vy-=dy*f}}
+  for(const[s,t,w]of edges){const a=nodes[s],b=nodes[t];const dx=b.x-a.x,dy=b.y-a.y,d=Math.sqrt(dx*dx+dy*dy)||.01;const f=(d-k*1.1)*.02*(.5+w);a.vx+=dx/d*f;a.vy+=dy/d*f;b.vx-=dx/d*f;b.vy-=dy/d*f}
+  for(let i=0;i<nodes.length;i++){const n=nodes[i];if(i===drag)continue;n.vx+=(W/2-n.x)*.004;n.vy+=(H/2-n.y)*.004;n.x+=n.vx*alpha;n.y+=n.vy*alpha;n.vx*=.55;n.vy*=.55;n.x=Math.max(20,Math.min(W-20,n.x));n.y=Math.max(20,Math.min(H-20,n.y))}
+  alpha*=.985;
+ }
+ function draw(){
+  ctx.clearRect(0,0,W,H);
+  for(const[x,y,r]of stars){ctx.fillStyle='rgba(200,200,255,.35)';ctx.fillRect(x*W,y*H,r,r)}
+  const nb=new Set();if(hover>=0)for(const[s,t]of edges){if(s===hover)nb.add(t);if(t===hover)nb.add(s)}
+  for(const[s,t]of edges){const a=nodes[s],b=nodes[t];const on=hover>=0&&(s===hover||t===hover);ctx.strokeStyle=on?'rgba(190,180,255,.9)':'rgba(150,140,230,.28)';ctx.lineWidth=on?1.8:1;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
+  nodes.forEach((n,i)=>{const dim=hover>=0&&i!==hover&&!nb.has(i);ctx.globalAlpha=dim?.35:1;ctx.shadowColor=n.c;ctx.shadowBlur=n.hub?22:12;ctx.fillStyle=n.c;ctx.beginPath();ctx.arc(n.x,n.y,n.r,0,7);ctx.fill();ctx.shadowBlur=0;ctx.globalAlpha=1});
+  ctx.font='13px Pretendard,"Malgun Gothic",sans-serif';ctx.textAlign='center';
+  nodes.forEach((n,i)=>{if(!(n.hub||i===hover||nb.has(i)||W>760))return;let s=n.label;if(i!==hover&&s.length>14)s=s.slice(0,13)+'…';const tw=ctx.measureText(s).width;let ly=n.y+n.r+16;if(ly>H-6)ly=n.y-n.r-8;ctx.fillStyle='rgba(11,14,28,.75)';ctx.fillRect(n.x-tw/2-4,ly-12,tw+8,17);ctx.fillStyle=i===hover?'#fff':'#d6d8f0';ctx.fillText(s,n.x,ly)});
+ }
+ function loop(){step();draw();if(alpha>.02||drag>=0)raf=requestAnimationFrame(loop);else raf=0}
+ function kick(){if(!raf)raf=requestAnimationFrame(loop)}
+ const pick=e=>{const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best=-1,bd=1e9;nodes.forEach((n,i)=>{const d=(n.x-x)**2+(n.y-y)**2;if(d<(n.r+10)**2&&d<bd){bd=d;best=i}});return{best,x,y}};
+ let moved=false;
+ cv.onpointerdown=e=>{const p=pick(e);if(p.best>=0){drag=p.best;moved=false;cv.setPointerCapture(e.pointerId);alpha=Math.max(alpha,.4);kick()}};
+ cv.onpointermove=e=>{const p=pick(e);if(drag>=0){moved=true;nodes[drag].x=p.x;nodes[drag].y=p.y;nodes[drag].vx=nodes[drag].vy=0;alpha=Math.max(alpha,.3)}else if(p.best!==hover){hover=p.best;cv.style.cursor=hover>=0?'pointer':'default';if(!raf)draw()}};
+ cv.onpointerup=e=>{const d=drag;drag=-1;if(d>=0&&!moved){const n=nodes[d];if(n.note)location.hash='note-'+n.note.id;else{aq=n.label;am='timeline';location.hash='ask'}}};
+ cv.onpointerleave=()=>{hover=-1;if(!raf)draw()};
+ if(G)G.disconnect();G=new ResizeObserver(resize);G.observe(cv);
+ resize();
+}
+
+/* ---------- 라우터 ---------- */
+function route(){
+ const h=location.hash.slice(1)||'vault';let v=h,html;
+ if(G&&!h.startsWith('graph')){G.disconnect();G=null}
+ if(h.startsWith('note-')){v='vault';html=vNote(h.slice(5))}
+ else if(h.startsWith('edit-')){v='new';html=vNew(h.slice(5))}
+ else html=({vault:vVault,graph:vGraph,search:vSearch,ask:vAsk,new:()=>vNew(),metrics:vMetrics}[h]||vVault)();
+ if(!h.startsWith('note-')&&!h.startsWith('edit-')&&h!=='new')draft=null;
+ $('#main').innerHTML=html;
+ document.querySelectorAll('aside .nav[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v&&!h.startsWith('note-')));
+ if(h==='graph')startGraph();
+ if(h==='search'){renderSR();const i=$('#sq');i.focus();i.setSelectionRange(i.value.length,i.value.length)}
+ if(h==='ask')answer();
+ if(h==='new'||h.startsWith('edit-'))preview();
+ if(!h.startsWith('search')&&!h.startsWith('note-'))sT0=0;
+ $('#main').scrollTop=0;window.scrollTo(0,0);
+}
+
+/* ---------- 이벤트 ---------- */
+document.addEventListener('click',async e=>{
+ const t=e.target.closest('button,a');if(!t)return;
+ if(t.dataset.v){if(t.dataset.v==='new')draft=null;if(location.hash==='#'+t.dataset.v)route();else location.hash=t.dataset.v;return}
+ if(t.dataset.found&&sT0){S.metrics.finds.push(Date.now()-sT0);sT0=0;save()}
+ if(t.dataset.tag){sq='#'+t.dataset.tag;sT0=Date.now();location.hash==='#search'?route():location.hash='search';return}
+ if(t.dataset.folder){sq=t.dataset.folder;sT0=0;location.hash==='#search'?route():location.hash='search';return}
+ if(t.dataset.mode){am=t.dataset.mode;document.querySelectorAll('.mode').forEach(b=>b.classList.toggle('on',b.dataset.mode===am));answer();return}
+ if(t.dataset.gf){const f=t.dataset.gf;off.has(f)?off.delete(f):off.add(f);t.classList.toggle('off');startGraph();return}
+ if(t.dataset.reuse){S.metrics.reuse++;save();toast('재조사 생략 1회 기록 — 기존 자료로 이동');location.hash='note-'+t.dataset.reuse;return}
+ if(t.id==='ex'){$('#nt').value='드론 3D 모델 공정률 자동 산출';$('#nfo').value='아이디어';$('#nb').value=EX;preview();return}
+ if(t.id==='del'){const id=location.hash.slice(6);if(await ask('이 노트를 삭제할까요? 되돌릴 수 없습니다.')){S.notes=S.notes.filter(n=>n.id!==id);save();toast('삭제했습니다');location.hash='vault'}return}
+ if(t.id==='cp'){try{await navigator.clipboard.writeText(JSON.stringify(S,null,1));toast('JSON을 클립보드에 복사했습니다')}catch(err){toast('복사가 차단되었습니다')}return}
+ if(t.id==='dl'){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download=today().replace(/-/g,'')+'_세컨드브레인_백업.json';a.click();toast('내려받기를 요청했습니다 (차단되면 JSON 복사 사용)')}catch(err){toast('내려받기가 차단되었습니다')}return}
+ if(t.id==='im'){$('#file').click();return}
+ if(t.id==='rs'){if(await ask('모든 노트를 지우고 예시 데이터로 되돌릴까요?')){S={notes:SAMPLE.map(mkNote),metrics:{finds:[],reuse:0,asks:0,base:{find:15,redo:4,meet:20,after_meet:''}}};save();route();toast('초기화했습니다')}return}
+});
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.dataset.act!=null){const n=byId(location.hash.slice(6));if(n){n.actions[+t.dataset.act].done=t.checked;save();route()}}
+ if(t.id==='nfo'||t.id==='nd')preview();
+});
+document.addEventListener('input',e=>{
+ const t=e.target;
+ if(t.id==='sq'){if(!sT0)sT0=Date.now();sq=t.value;renderSR()}
+ if(t.id==='nb'||t.id==='nt'){clearTimeout(preview.h);preview.h=setTimeout(preview,250)}
+});
+document.addEventListener('submit',e=>{
+ const f=e.target;e.preventDefault();
+ if(f.id==='nf')saveNote(e);
+ if(f.id==='af'){aq=$('#aq').value;S.metrics.asks++;save();answer()}
+ if(f.id==='qa'){aq=$('#qai').value;am='topic';S.metrics.asks++;save();location.hash='ask'}
+ if(f.id==='mf'){const b=S.metrics.base;b.find=$('#b1').value;b.redo=$('#b2').value;b.meet=$('#b3').value;b.after_meet=$('#b4').value;save();route();toast('기준값을 저장했습니다')}
+});
+$('#file').addEventListener('change',async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{const d=JSON.parse(await f.text());if(!Array.isArray(d.notes))throw 0;
+  d.notes=d.notes.filter(n=>n&&n.id&&n.title).map(n=>({folder:'자료',body:'',date:today(),...extract(n.body||''),...n}));
+  S={notes:d.notes,metrics:Object.assign({finds:[],reuse:0,asks:0,base:{find:15,redo:4,meet:20,after_meet:''}},d.metrics||{})};save();route();toast(`노트 ${S.notes.length}건을 가져왔습니다`)}
+ catch(err){toast('올바른 백업 JSON이 아닙니다')}
+ e.target.value='';
+});
+window.addEventListener('hashchange',route);
+load();save();route();
+}
+</script>
+</body>
+</html>
