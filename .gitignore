@@ -1,0 +1,5 @@
+yt_study/*/frames/
+yt_study/*/sheets/
+yt_study/*/_subs/
+yt_study/*/video.*
+__pycache__/
