@@ -1,0 +1,19 @@
+{
+ "bpm": 120.001,
+ "first_downbeat_s": 0.0001,
+ "n_beats": 28,
+ "beat_err_ms_max": 0.08,
+ "sfx_peak_offsets_ms": {
+  "click": 1.27,
+  "clickup": 1.38,
+  "chime_lo": 64.31,
+  "pop": 3.77,
+  "swish": 148.35,
+  "tick": 1.19,
+  "key": 2.0,
+  "enter": 5.08,
+  "chime": 64.06
+ },
+ "seam_sample_jump": 0.0336,
+ "duration_s": 14.0
+}

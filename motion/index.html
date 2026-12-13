@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One Shape — UI Motion Loop</title>
+<style>
+@font-face { font-family: Geist; src: url(fonts/Geist-Variable.woff2) format('woff2'); font-weight: 100 900; }
+html, body { margin: 0; width: 1440px; height: 1440px; overflow: hidden; background: #ECEAE6; }
+body { font-family: Geist, system-ui, sans-serif; -webkit-font-smoothing: antialiased; color: #111; font-feature-settings: "tnum" 1; }
+#stage { position: absolute; left: 720px; top: 720px; width: 0; height: 0; transform-origin: 0 0; }
+#shape { position: absolute; overflow: hidden; box-sizing: border-box; }
+.layer { position: absolute; }
+.abs { position: absolute; }
+svg { display: block; overflow: visible; }
+.t-wh { color: #fff; }
+.mut { color: #8E8B85; }
+#cursor { position: absolute; left: 0; top: 0; width: 36px; height: 43px; transform-origin: 4.8px 3.6px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="shape">
+    <!-- BUTTON -->
+    <div class="layer" id="L_button" style="width:220px;height:64px">
+      <div class="abs t-wh" style="left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:10px;font-size:18px;font-weight:540;letter-spacing:-0.01em">
+        <span>Get started</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </div>
+    </div>
+    <!-- LOADER -->
+    <div class="layer" id="L_loader" style="width:64px;height:64px">
+      <svg id="ldr" class="abs" style="left:16px;top:16px" width="32" height="32" viewBox="0 0 32 32">
+        <circle cx="16" cy="16" r="13" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2.5"/>
+        <circle id="ldrArc" cx="16" cy="16" r="13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" pathLength="1" stroke-dasharray="0.3 1" transform="rotate(-90 16 16)"/>
+      </svg>
+    </div>
+    <!-- CHECK -->
+    <div class="layer" id="L_check" style="width:72px;height:72px">
+      <svg class="abs" style="left:18px;top:18px" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path id="chkPath" d="M5.5 12.5l4.2 4.2L18.5 7.8" pathLength="1" stroke-dasharray="1 1"/>
+      </svg>
+    </div>
+    <!-- ISLAND -->
+    <div class="layer" id="L_island" style="width:300px;height:60px">
+      <div class="abs" style="left:12px;top:12px;width:36px;height:36px;border-radius:10px;background:#3A3936;overflow:hidden">
+        <div class="abs" style="left:12px;top:9px;width:12px;height:12px;border-radius:6px;background:#ECEAE6"></div>
+        <div class="abs" style="left:-6px;top:24px;width:48px;height:20px;border-radius:24px 24px 0 0;background:#6C6A65"></div>
+      </div>
+      <div class="abs t-wh" style="left:60px;top:12px;font-size:14px;font-weight:560;line-height:18px">Morning Light</div>
+      <div class="abs" style="left:60px;top:31px;font-size:12px;line-height:16px;color:#9A9892">Healing Forest</div>
+      <div class="abs" id="wave" style="right:18px;top:18px;width:30px;height:24px">
+        <div class="abs wb" style="left:0;width:3px;border-radius:2px;background:#fff"></div>
+        <div class="abs wb" style="left:8px;width:3px;border-radius:2px;background:#fff"></div>
+        <div class="abs wb" style="left:16px;width:3px;border-radius:2px;background:#fff"></div>
+        <div class="abs wb" style="left:24px;width:3px;border-radius:2px;background:#fff"></div>
+      </div>
+    </div>
+    <!-- PLAYER (center coords: layer 400x236) -->
+    <div class="layer" id="L_player" style="width:400px;height:236px">
+      <div class="abs" style="left:24px;top:24px;width:64px;height:64px;border-radius:14px;background:#1A1A19;overflow:hidden">
+        <div class="abs" style="left:24px;top:15px;width:18px;height:18px;border-radius:9px;background:#ECEAE6"></div>
+        <div class="abs" style="left:-10px;top:40px;width:84px;height:40px;border-radius:42px 42px 0 0;background:#55534F"></div>
+        <div class="abs" style="left:30px;top:48px;width:60px;height:40px;border-radius:30px 30px 0 0;background:#3A3936"></div>
+      </div>
+      <div class="abs" style="left:104px;top:32px;font-size:19px;font-weight:600;letter-spacing:-0.015em">Morning Light</div>
+      <div class="abs mut" style="left:104px;top:58px;font-size:15px">Healing Forest</div>
+      <svg class="abs" style="right:24px;top:34px" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+      <div class="abs" style="left:24px;top:122px;width:352px;height:4px;border-radius:2px;background:#E6E3DE"></div>
+      <div class="abs" id="pFill" style="left:24px;top:122px;height:4px;border-radius:2px;background:#111"></div>
+      <div class="abs" id="pKnob" style="top:116px;width:16px;height:16px;border-radius:8px;background:#111"></div>
+      <div class="abs mut" id="pT0" style="left:24px;top:136px;font-size:12px"></div>
+      <div class="abs mut" id="pT1" style="right:24px;top:136px;font-size:12px"></div>
+      <svg class="abs" style="left:116px;top:180px" width="24" height="24" viewBox="-12 -12 24 24" fill="#111"><path d="M7 -7 L-3 0 L7 7Z"/><rect x="-8" y="-7" width="2.6" height="14" rx="1.2"/></svg>
+      <svg class="abs" style="left:260px;top:180px" width="24" height="24" viewBox="-12 -12 24 24" fill="#111"><path d="M-7 -7 L3 0 L-7 7Z"/><rect x="5.4" y="-7" width="2.6" height="14" rx="1.2"/></svg>
+      <div class="abs" id="playBtn" style="left:172px;top:164px;width:56px;height:56px;border-radius:28px;background:#111">
+        <svg class="abs" style="left:16px;top:16px" width="24" height="24" viewBox="-12 -12 24 24" fill="#fff"><path id="pp1"/><path id="pp2"/></svg>
+      </div>
+    </div>
+    <!-- VOLUME (left anchored, 360x72) -->
+    <div class="layer" id="L_volume" style="width:360px;height:72px">
+      <svg class="abs" style="left:22px;top:24px" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11 5L6 9H3v6h3l5 4z"/>
+        <path id="vw1" d="M15.2 9.6a3.4 3.4 0 0 1 0 4.8"/>
+        <path id="vw2" d="M17.8 7a7 7 0 0 1 0 10"/>
+        <path id="vw3" d="M20.4 4.4a10.6 10.6 0 0 1 0 15.2"/>
+      </svg>
+      <div class="abs" id="vTrack" style="left:60px;top:32px;height:8px;border-radius:4px;background:#E6E3DE;overflow:hidden">
+        <div class="abs" id="vFill" style="left:0;top:0;height:8px;background:#111"></div>
+      </div>
+      <div class="abs" id="vLbl" style="top:25px;font-size:15px;font-weight:560;width:34px;text-align:right"></div>
+    </div>
+    <!-- KNOB / TAB INDICATOR (shared element) -->
+    <div class="abs" id="knob"></div>
+    <!-- TABS + CHART (top anchored, 520x340) -->
+    <div class="layer" id="L_tabs" style="width:520px;height:340px">
+      <div class="abs" id="tabsBlack" style="left:40px;top:0;width:440px;height:68px"></div>
+      <div class="abs" id="tabsWhite" style="left:40px;top:0;width:440px;height:68px"></div>
+      <div class="abs" id="chartBody" style="left:0;top:0;width:520px;height:340px">
+        <div class="abs" style="left:24px;right:24px;top:68px;height:1px;background:#EEEBE6"></div>
+        <div class="abs mut" style="left:28px;top:86px;font-size:13px">Revenue · 2026</div>
+        <div class="abs" style="left:28px;top:104px;font-size:32px;font-weight:620;letter-spacing:-0.02em">$48.2k</div>
+        <div class="abs" style="left:146px;top:114px;font-size:12px;font-weight:600;padding:3px 8px;border-radius:10px;background:#111;color:#fff">+12.4%</div>
+        <svg class="abs" id="chartSvg" style="left:0;top:0" width="520" height="340"></svg>
+        <div class="abs" id="tip" style="height:44px;padding:0 12px;border-radius:10px;background:#111;color:#fff;display:flex;flex-direction:column;justify-content:center;white-space:nowrap">
+          <div id="tipM" style="font-size:11px;color:#9A9892;line-height:14px"></div>
+          <div id="tipV" style="font-size:15px;font-weight:600;line-height:18px"></div>
+        </div>
+      </div>
+    </div>
+    <!-- KEYCAP -->
+    <div class="layer" id="L_key" style="width:104px;height:104px">
+      <div class="abs t-wh" style="left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:560;letter-spacing:-0.02em">⌘K</div>
+    </div>
+    <!-- PALETTE (top anchored 520x338) -->
+    <div class="layer" id="L_pal" style="width:520px;height:338px">
+      <svg class="abs" style="left:22px;top:21px" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <div class="abs" id="qText" style="left:56px;top:20px;font-size:18px;line-height:24px;white-space:pre"></div>
+      <div class="abs" id="caret" style="top:22px;width:2px;height:20px;background:#111;border-radius:1px"></div>
+      <div class="abs mut" style="right:20px;top:20px;font-size:12px;line-height:22px;padding:0 7px;border:1px solid #E3E0DA;border-radius:6px">esc</div>
+      <div class="abs" style="left:0;right:0;top:64px;height:1px;background:#EEEBE6"></div>
+      <div class="abs mut" style="left:24px;top:78px;font-size:12px;font-weight:500">Suggestions</div>
+      <div class="abs" id="hl" style="left:8px;width:504px;height:42px;border-radius:10px"></div>
+      <div id="items"></div>
+    </div>
+    <!-- TOAST -->
+    <div class="layer" id="L_toast" style="width:340px;height:68px">
+      <svg class="abs" style="left:22px;top:22px" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.2 12.3l2.6 2.6 5-5.4"/></svg>
+      <div class="abs t-wh" style="left:58px;top:23px;font-size:16px;font-weight:540;line-height:22px">Report exported</div>
+      <div class="abs" style="right:24px;top:23px;font-size:15px;font-weight:500;line-height:22px;color:#9A9892">Undo</div>
+    </div>
+  </div>
+</div>
+<svg id="cursor" viewBox="0 0 30 36">
+  <path d="M4 3 L4 27 L10 21.5 L14.2 31 L18.4 29.2 L14.3 20 L22.2 20 Z" fill="#111" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+</svg>
+
+<script>
+// ===================================================================== core
+const BPM = 120, BEAT = 60 / BPM, T = 28 * BEAT;   // 7 bars = 14 s
+const B = n => n * BEAT;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const mix = (a, b, k) => a + (b - a) * k;
+
+// closed-form step response of a damped spring (0 -> 1)
+function S(dt, p) {
+  if (dt <= 0) return 0;
+  const w = p.w, z = p.z;
+  if (z >= 1) return 1 - Math.exp(-w * dt) * (1 + w * dt);
+  const wd = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * dt);
+  return 1 - e * (Math.cos(wd * dt) + (z * w / wd) * Math.sin(wd * dt));
+}
+const P = {
+  morph:  { w: 19, z: 0.86 },   // ~1% overshoot
+  cam:    { w: 10, z: 0.93 },
+  fast:   { w: 30, z: 0.86 },
+  slow:   { w: 13, z: 0.92 },
+  color:  { w: 42, z: 1 },
+  fade:   { w: 34, z: 1 },
+  cursor: { w: 12, z: 0.94 },
+  draw:   { w: 6.5, z: 1 },
+  press:  { w: 55, z: 1 },
+};
+// A value that changes target many times = sum of one spring per change.
+// Periodic: the previous cycle's unsettled springs are added in, so f(0) == f(T).
+class Track {
+  constructor(init, evs, preset = P.morph) {
+    this.init = init; this.ev = []; let prev = init;
+    for (const [t, v, p] of evs) { this.ev.push({ t, d: v - prev, p: p || preset }); prev = v; }
+    if (Math.abs(prev - init) > 1e-9) throw new Error('track does not loop: ' + init + ' -> ' + prev);
+  }
+  at(t) {
+    let v = this.init;
+    for (const e of this.ev) v += e.d * (S(t - e.t, e.p) + S(t + T - e.t, e.p) - 1);
+    return v;
+  }
+}
+const trk = (init, evs, p) => new Track(init, evs, p);
+// press pulse (0..1..0): spring down at t0, spring up at t1
+const pulse = (t, t0, t1, p = P.press) => {
+  let v = 0;
+  for (const k of [0, -T, T]) v += S(t - t0 - k, p) - S(t - t1 - k, p);
+  return v;
+};
+// layer visibility windows: enter blur-in, exit blur-out (own timing so text never overlaps)
+function vis(t, wins) {
+  let best = 0;
+  for (const [a, b] of wins) for (const k of [0, -T, T]) {
+    const tt = t + k;
+    const e = S(tt - a - 0.07, P.fade), x = S(tt - b, { w: 48, z: 1 });
+    best = Math.max(best, e * (1 - x));
+  }
+  return best;
+}
+
+// ===================================================================== states
+const BLACK = [17, 17, 17], WHITE = [255, 255, 255], OFF = [214, 211, 205];
+const STATES = [   // time, w, h, r, color
+  [0,      220, 64, 32, BLACK],     // button
+  [B(1),   64, 64, 32, BLACK],      // loader
+  [B(3),   72, 72, 36, BLACK],      // check
+  [B(4),   300, 60, 30, BLACK],     // dynamic island
+  [B(5),   400, 236, 36, WHITE],    // music player
+  [B(10),  360, 72, 36, WHITE],     // volume slider
+  [B(13),  128, 72, 36, OFF],       // toggle (off)
+  [B(14),  128, 72, 36, BLACK],     // toggle on (on the beat)
+  [B(15),  440, 68, 34, WHITE],     // tabs
+  [B(18),  520, 340, 32, WHITE],    // chart
+  [B(21),  104, 104, 28, BLACK],    // ⌘K
+  [B(22),  520, 338, 26, WHITE],    // palette (5 rows)
+  [B(22) + 0.25, 520, 292, 26, WHITE],
+  [B(23),  520, 200, 26, WHITE],
+  [B(24),  520, 154, 26, WHITE],
+  [B(26),  340, 68, 34, BLACK],     // toast
+  [B(27),  220, 64, 32, BLACK],     // back to button
+];
+const camFor = (w, h) => Math.min(880 / w, 700 / h, 5);
+const sW = trk(220, STATES.slice(1).map(s => [s[0], s[1]]));
+const sH = trk(64, STATES.slice(1).map(s => [s[0], s[2]]));
+const sR = trk(32, STATES.slice(1).map(s => [s[0], s[3]]));
+const sC = [0, 1, 2].map(i => trk(BLACK[i], STATES.slice(1).map(s => [s[0], s[4][i]]), P.color));
+const CAMS = STATES.filter((s, i) => i === 0 || camFor(s[1], s[2]) !== camFor(STATES[i - 1][1], STATES[i - 1][2]));
+const cam = trk(camFor(220, 64), CAMS.slice(1).map(s => [s[0], camFor(s[1], s[2])]), P.cam);
+const camAt = t => { let c = camFor(220, 64); for (const s of STATES) if (s[0] <= t) c = camFor(s[1], s[2]); return c; };
+
+// ===================================================================== cursor
+// targets: [time, sceneX, sceneY, camScale used for that state]  -> screen space
+const C0 = [30, 10, 4];
+const CUR = [
+  [B(1) + 0.2,   44, 46, 5],            // step aside after clicking button
+  [B(4) + 0.15,  52, 8, camFor(300, 60)],   // to island
+  [B(5) + 0.2,   0, 74, camFor(400, 236)],  // to play
+  [B(6) + 0.1,   -70, 6, camFor(400, 236)], // to progress knob
+  [B(7) + 0.04,  120, 8, camFor(400, 236)], // scrub right
+  [B(8) + 0.04,  56, 6, camFor(400, 236)],  // back a little
+  [B(9) + 0.25,  70, 60, camFor(400, 236)], // let go, drift
+  [B(10) + 0.12, 8, 2, camFor(360, 72)],    // grab volume
+  [B(11) + 0.04, 196, 4, camFor(360, 72)],  // drag past max
+  [B(12) + 0.3,  -28, 2, 5],                // toggle knob
+  [B(14) + 0.3,  -53.5, 4, 2],              // tab 2
+  [B(16) + 0.1,  53.5, 4, 2],               // tab 3
+];
+const CHART = (() => {   // chart geometry in layer coords (layer top-left = shape top-left)
+  const vals = [21.4, 24.0, 22.6, 27.1, 25.8, 30.4, 29.2, 36.4, 33.9, 39.8, 41.6, 46.3];
+  const x0 = 34, x1 = 486, y0 = 166, y1 = 290, lo = 16, hi = 48;
+  const pts = vals.map((v, i) => [x0 + (x1 - x0) * i / 11, y1 - (v - lo) / (hi - lo) * (y1 - y0)]);
+  return { vals, pts, x0, x1, y0, y1, months: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] };
+})();
+const chartScene = i => [CHART.pts[i][0] - 260, CHART.pts[i][1] - 170];
+const cC = camFor(520, 340);
+CUR.push(
+  [B(18) + 0.3,  chartScene(7)[0] + 4, chartScene(7)[1] + 46, cC],   // hover Aug
+  [B(19) + 0.28, chartScene(10)[0] + 4, chartScene(10)[1] + 50, cC], // hover Nov
+  [B(20) + 0.35, 330, 300, cC],                                      // leave
+  [B(26) + 0.3,  90, 140, camFor(340, 68)],                          // come back
+  [B(27) + 0.12, C0[0], C0[1], C0[2]],                               // to button (== start)
+);
+const toScreen = (x, y, c) => [720 + x * c, 720 + y * c];
+const s0 = toScreen(...C0);
+const curX = trk(s0[0], CUR.map(e => [e[0], toScreen(e[1], e[2], e[3])[0]]), P.cursor);
+const curY = trk(s0[1], CUR.map(e => [e[0], toScreen(e[1], e[2], e[3])[1]]), P.cursor);
+const curO = trk(1, [[B(21) - 0.1, 0], [B(26) + 0.15, 1]], P.fade);
+// mouse down/up
+const CLICKS = [[B(1) - 0.04, B(1) + 0.1], [B(5) - 0.04, B(5) + 0.1], [B(6) - 0.04, B(6) + 0.1],
+  [B(7), B(9)], [B(11), B(12)], [B(14) - 0.04, B(14) + 0.1], [B(16) - 0.04, B(16) + 0.1], [B(17) - 0.04, B(17) + 0.1]];
+const held = t => CLICKS.reduce((a, [d, u]) => a + pulse(t, d, u), 0);
+const sceneX = t => (curX.at(t) - 720) / cam.at(t);
+
+// ===================================================================== player
+const PLAY0 = 0.30, SONG = 225;
+const pmorph = trk(0, [[B(6), 1, P.fast], [B(10) + 0.3, 0, P.fast]]);
+const pScrubX = x => clamp((x + 176) / 352);
+function progress(t) {
+  if (t < B(6)) return PLAY0;
+  if (t < B(7)) return PLAY0 + (t - B(6)) / SONG;
+  if (t < B(9)) return pScrubX(sceneX(t));
+  return pScrubX(sceneX(B(9))) + (t - B(9)) / SONG;
+}
+const pKnob = trk(0, [[B(6) + 0.25, 1, P.fast], [B(7), 1.45, P.fast], [B(9), 1, P.fast], [B(9) + 0.3, 0, P.fast]]);
+const PLAY = [[-6,-9],[2,-4.5],[2,4.5],[-6,9]], PLAY2 = [[2,-4.5],[10,0],[10,0],[2,4.5]];
+const PAUSE = [[-7,-9],[-2,-9],[-2,9],[-7,9]], PAUSE2 = [[2,-9],[7,-9],[7,9],[2,9]];
+const quad = (a, b, k) => 'M' + a.map((p, i) => (mix(p[0], b[i][0], k)).toFixed(2) + ' ' + (mix(p[1], b[i][1], k)).toFixed(2)).join('L') + 'Z';
+const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+// ===================================================================== volume
+const V0 = 0.55;
+const vScrub = x => (x + 124) / 240;
+const rubber = over => over * 0.62 / (1 + over / 180);
+function volume(t) {
+  if (t < B(11)) return { v: V0, e: 0 };
+  if (t < B(12)) { const x = sceneX(t); return { v: clamp(vScrub(x)), e: rubber(Math.max(0, x - 116)) }; }
+  const er = rubber(Math.max(0, sceneX(B(12)) - 116));
+  const v = t < B(13) + 0.3 ? 1 : 1;
+  return { v, e: er * (1 - S(t - B(12), { w: 22, z: 0.82 })) };
+}
+
+// ===================================================================== knob / tab indicator
+// two edges on different springs: leading edge fast, trailing edge slow
+const TAB = i => [-220 + 6 + 107 * i, -220 + 6 + 107 * (i + 1)];
+const kL = trk(-56, [[B(14), 0, P.slow], [B(15), TAB(0)[0], P.fast], [B(16), TAB(1)[0], P.slow], [B(17), TAB(2)[0], P.slow], [B(21) + 0.4, -56, P.fast]]);
+const kR = trk(0,   [[B(14), 56, P.fast], [B(15), TAB(0)[1], P.slow], [B(16), TAB(1)[1], P.fast], [B(17), TAB(2)[1], P.fast], [B(21) + 0.4, 0, P.fast]]);
+const kT = trk(8,  [[B(15), 6], [B(21) + 0.4, 8]]);
+const kB = trk(64, [[B(15), 62], [B(21) + 0.4, 64]]);
+const kC = [0, 1, 2].map(i => trk(255, [[B(15), BLACK[i]], [B(21) + 0.4, 255]], P.color));
+const TABS = ['Day', 'Week', 'Month', 'Year'];
+
+// ===================================================================== chart
+const lineDraw = trk(0, [[B(18) + 0.12, 1, P.draw], [B(21) + 0.4, 0, P.fast]]);
+const tipO = trk(0, [[B(19) - 0.04, 1, P.fade], [B(20) + 0.38, 0, P.fade]]);
+// nearest point under the cursor, sampled once -> spring per change (still a pure function of t)
+const tipX = (() => {
+  let cur = 7, evs = [];
+  for (let t = B(18); t <= B(21); t += 0.002) {
+    const sx = sceneX(t) + 260;
+    let best = 0, bd = 1e9;
+    CHART.pts.forEach((p, i) => { const d = Math.abs(p[0] - sx); if (d < bd) { bd = d; best = i; } });
+    if (best !== cur && t > B(19) - 0.2 && t < B(20) + 0.3) { evs.push([t, best]); cur = best; }
+  }
+  evs.push([B(21) + 0.4, 7]);
+  return trk(7, evs, { w: 26, z: 0.88 });
+})();
+function chartPath() {
+  const p = CHART.pts; let d = 'M' + p[0][0] + ' ' + p[0][1];
+  for (let i = 0; i < p.length - 1; i++) {
+    const p0 = p[Math.max(0, i - 1)], p1 = p[i], p2 = p[i + 1], p3 = p[Math.min(p.length - 1, i + 2)];
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += `C${c1[0].toFixed(2)} ${c1[1].toFixed(2)} ${c2[0].toFixed(2)} ${c2[1].toFixed(2)} ${p2[0].toFixed(2)} ${p2[1].toFixed(2)}`;
+  }
+  return d;
+}
+
+// ===================================================================== palette
+const ITEMS = [
+  ['New project', '⌘N', '<path d="M12 5v14M5 12h14"/>'],
+  ['Share link', '⌘L', '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'],
+  ['Export report', '⌘E', '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/>'],
+  ['Export as CSV', '⇧⌘E', '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M10 10v9"/>'],
+  ['Open settings', '⌘,', '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>'],
+];
+const QUERY = [[B(22) + 0.25, 'r'], [B(23), 're'], [B(24), 'rep']];
+const queryAt = t => { let q = ''; for (const [tt, s] of QUERY) if (t >= tt) q = s; return t >= B(26) ? '' : q; };
+// rank of each item after each keystroke (null = filtered out)
+const FILT = [['', [0,1,2,3,4]], ['r', [0,1,2,3,null]], ['re', [null,0,1,null,null]], ['rep', [null,null,0,null,null]]];
+const ROW = r => 100 + 46 * r;
+const itY = ITEMS.map((_, i) => trk(ROW(i), [
+  ...QUERY.map(([tt, q], k) => { const r = FILT[k + 1][1][i]; return [tt, r === null ? ROW(FILT[k][1][i] ?? i) : ROW(r)]; }),
+  [B(26) + 0.4, ROW(i)]], P.morph));
+// keep filtered-out rows where they were
+const itO = ITEMS.map((_, i) => {
+  const ev = []; let prev = 1;
+  QUERY.forEach(([tt], k) => { const v = FILT[k + 1][1][i] === null ? 0 : 1; if (v !== prev) { ev.push([tt, v]); prev = v; } });
+  if (prev !== 1) ev.push([B(26) + 0.4, 1]);
+  return trk(1, ev, { w: 40, z: 1 });
+});
+const enterK = trk(0, [[B(25), 1, P.color], [B(26) + 0.4, 0, P.color]]);
+
+// ===================================================================== DOM
+const $ = id => document.getElementById(id);
+const shape = $('shape'), stage = $('stage');
+const LAYERS = {
+  button: { el: $('L_button'), w: 220, h: 64, anchor: 'c', wins: [[-0.5, B(1)], [B(27), T + 0.5]] },
+  loader: { el: $('L_loader'), w: 64, h: 64, anchor: 'c', wins: [[B(1), B(3)]] },
+  check:  { el: $('L_check'), w: 72, h: 72, anchor: 'c', wins: [[B(3), B(4)]] },
+  island: { el: $('L_island'), w: 300, h: 60, anchor: 'c', wins: [[B(4), B(5)]] },
+  player: { el: $('L_player'), w: 400, h: 236, anchor: 'c', wins: [[B(5), B(10)]] },
+  volume: { el: $('L_volume'), w: 360, h: 72, anchor: 'l', wins: [[B(10), B(13)]] },
+  tabs:   { el: $('L_tabs'), w: 520, h: 340, anchor: 't', wins: [[B(15), B(21)]] },
+  key:    { el: $('L_key'), w: 104, h: 104, anchor: 'c', wins: [[B(21), B(22)]] },
+  pal:    { el: $('L_pal'), w: 520, h: 338, anchor: 't', wins: [[B(22), B(26)]] },
+  toast:  { el: $('L_toast'), w: 340, h: 68, anchor: 'c', wins: [[B(26), B(27)]] },
+};
+// build tab labels (black + white copy, white clipped to the indicator)
+for (const [id, col] of [['tabsBlack', '#111'], ['tabsWhite', '#fff']]) {
+  $(id).innerHTML = TABS.map((s, i) => `<div class="abs" style="left:${6 + 107 * i}px;top:0;width:107px;height:68px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:540;color:${col}">${s}</div>`).join('');
+}
+// chart svg
+(() => {
+  const g = [];
+  for (let k = 0; k < 4; k++) { const y = CHART.y0 + (CHART.y1 - CHART.y0) * k / 3; g.push(`<line x1="${CHART.x0}" x2="${CHART.x1}" y1="${y}" y2="${y}" stroke="#F0EDE8" stroke-width="1"/>`); }
+  const lbl = CHART.months.map((m, i) => i % 2 === 0 ? `<text x="${CHART.pts[i][0]}" y="318" text-anchor="middle" font-size="11" fill="#8E8B85" font-family="Geist">${m}</text>` : '').join('');
+  const d = chartPath();
+  $('chartSvg').innerHTML = `${g.join('')}
+    <clipPath id="clipA"><rect id="clipR" x="0" y="0" width="0" height="340"/></clipPath>
+    <path d="${d}L${CHART.x1} ${CHART.y1}L${CHART.x0} ${CHART.y1}Z" fill="#F2F0EC" clip-path="url(#clipA)"/>
+    <line id="guide" y1="${CHART.y0 - 8}" y2="${CHART.y1}" stroke="#CFCBC4" stroke-width="1"/>
+    <path id="line" d="${d}" fill="none" stroke="#111" stroke-width="2.5" stroke-linecap="round" pathLength="1" stroke-dasharray="1 1"/>
+    <circle id="dot" r="5" fill="#fff" stroke="#111" stroke-width="2.5"/>${lbl}`;
+})();
+$('items').innerHTML = ITEMS.map(([l, k, icon], i) => `<div class="abs it" id="it${i}" style="left:8px;width:504px;height:42px">
+  <svg class="abs" style="left:16px;top:11px" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>
+  <div class="abs" style="left:48px;top:10px;font-size:15px;line-height:22px">${l}</div>
+  <div class="abs it-k" style="right:16px;top:11px;font-size:13px;line-height:20px">${k}</div></div>`).join('');
+const itEls = ITEMS.map((_, i) => $('it' + i));
+const wbs = [...document.querySelectorAll('.wb')];
+const rgb = c => `rgb(${c.map(v => Math.round(clamp(v, 0, 255))).join(',')})`;
+
+// ===================================================================== seek
+function seek(tIn) {
+  const t = ((tIn % T) + T) % T;
+  const w0 = sW.at(t), h0 = sH.at(t), r = sR.at(t);
+  const vol = volume(t);
+  const w = w0 + vol.e, h = h0 - vol.e * 0.1;
+  const c = cam.at(t);
+  // shape press feedback
+  const sp = 1 - 0.035 * (pulse(t, B(1) - 0.04, B(1) + 0.1) + pulse(t, B(5) - 0.04, B(5) + 0.1) + pulse(t, B(14) - 0.04, B(14) + 0.1))
+           - 0.05 * pulse(t, B(21) + 0.21, B(21) + 0.33);
+  stage.style.transform = `scale(${c})`;
+  Object.assign(shape.style, {
+    width: w + 'px', height: h + 'px', left: (-w0 / 2) + 'px', top: (-h / 2) + 'px', borderRadius: r + 'px',
+    background: rgb(sC.map(k => k.at(t))),
+    transform: `scale(${sp})`, transformOrigin: `${w0 / 2}px ${h / 2}px`,
+    boxShadow: '0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.05)',
+  });
+  // layers
+  for (const k in LAYERS) {
+    const L = LAYERS[k], o = vis(t, L.wins);
+    const st = L.el.style;
+    if (o < 0.002) { st.display = 'none'; continue; }
+    st.display = 'block';
+    st.opacity = o.toFixed(4);
+    const bl = (1 - o) * 10;
+    st.filter = bl > 0.05 ? `blur(${bl.toFixed(2)}px)` : 'none';
+    const sc = 0.94 + 0.06 * o;
+    if (L.anchor === 'c') { st.left = (w0 / 2 - L.w / 2) + 'px'; st.top = (h / 2 - L.h / 2) + 'px'; }
+    if (L.anchor === 't') { st.left = (w0 / 2 - L.w / 2) + 'px'; st.top = '0px'; }
+    if (L.anchor === 'l') { st.left = '0px'; st.top = (h / 2 - L.h / 2) + 'px'; }
+    st.transform = `scale(${sc})`;
+    st.transformOrigin = L.anchor === 't' ? `${L.w / 2}px 34px` : L.anchor === 'l' ? `0px ${L.h / 2}px` : '50% 50%';
+  }
+  // loader
+  const lp = trk(0, []).at(0);
+  const prog = loaderProg.at(t);
+  $('ldr').style.transform = `rotate(${(t * 400) % 360}deg)`;
+  $('ldrArc').setAttribute('stroke-dasharray', `${Math.max(0.02, prog).toFixed(4)} 1`);
+  // check draw
+  $('chkPath').setAttribute('stroke-dashoffset', (1 - S(t - B(3) - 0.08, { w: 16, z: 1 }) * (t < B(4) + 0.5 ? 1 : 0)).toFixed(4));
+  // island waveform (beat-locked)
+  wbs.forEach((el, i) => {
+    const ph = t / BEAT + i * 0.27;
+    const hh = 6 + 16 * Math.pow(Math.abs(Math.sin(Math.PI * ph)), 1.5) * (0.55 + 0.45 * Math.sin(i * 1.7 + t * 3));
+    el.style.height = hh + 'px'; el.style.top = (12 - hh / 2) + 'px';
+  });
+  // player
+  const p = progress(t), m = pmorph.at(t);
+  $('pFill').style.width = (352 * p) + 'px';
+  const kn = Math.max(0, pKnob.at(t));
+  Object.assign($('pKnob').style, { left: (24 + 352 * p - 8) + 'px', transform: `scale(${kn})` });
+  $('pT0').textContent = fmt(p * SONG); $('pT1').textContent = '-' + fmt((1 - p) * SONG);
+  $('pp1').setAttribute('d', quad(PLAY, PAUSE, m)); $('pp2').setAttribute('d', quad(PLAY2, PAUSE2, m));
+  $('playBtn').style.transform = `scale(${1 - 0.08 * pulse(t, B(6) - 0.04, B(6) + 0.1)})`;
+  // volume
+  const tw = 240 + vol.e;
+  $('vTrack').style.width = tw + 'px';
+  $('vFill').style.width = (vol.v * 240 + (vol.v >= 0.999 ? vol.e : 0)) + 'px';
+  $('vTrack').style.transform = `scaleY(${1 + Math.min(0.5, vol.e / 60)})`;
+  Object.assign($('vLbl').style, { left: (60 + tw + 8) + 'px' });
+  $('vLbl').textContent = Math.round(vol.v * 100);
+  [[1, 0.02], [2, 0.4], [3, 0.8]].forEach(([i, th]) => { $('vw' + i).style.opacity = clamp((vol.v - th) * 6).toFixed(3); });
+  // knob / indicator
+  const ko = vis(t, [[B(13), B(21)]]);
+  const L = kL.at(t), R = kR.at(t), Tp = kT.at(t), Bt = kB.at(t);
+  Object.assign($('knob').style, {
+    display: ko < 0.002 ? 'none' : 'block', opacity: ko,
+    left: (w0 / 2 + L) + 'px', top: Tp + 'px', width: (R - L) + 'px', height: (Bt - Tp) + 'px',
+    borderRadius: ((Bt - Tp) / 2) + 'px', background: rgb(kC.map(k => k.at(t))),
+    boxShadow: t < B(15) + 0.2 ? '0 1px 3px rgba(0,0,0,.18)' : 'none',
+    filter: ko < 0.99 ? `blur(${((1 - ko) * 8).toFixed(2)}px)` : 'none',
+  });
+  // white tab labels clipped to indicator (layer coords: tabs row starts at x=40)
+  const il = L + 260 - 40, ir = R + 260 - 40;
+  $('tabsWhite').style.clipPath = `inset(${Tp}px ${440 - ir}px ${68 - Bt}px ${il}px round ${(Bt - Tp) / 2}px)`;
+  // chart
+  const cb = vis(t, [[B(18), B(21)]]);
+  Object.assign($('chartBody').style, { opacity: cb, filter: cb < 0.99 ? `blur(${((1 - cb) * 8).toFixed(2)}px)` : 'none' });
+  const ld = clamp(lineDraw.at(t), 0, 1);
+  $('line').setAttribute('stroke-dashoffset', (1 - ld).toFixed(4));
+  $('clipR').setAttribute('width', (CHART.x0 + (CHART.x1 - CHART.x0) * ld).toFixed(2));
+  const tx = clamp(tipX.at(t), 0, 11), i0 = Math.floor(Math.min(tx, 10.999)), fr = tx - i0;
+  const px = mix(CHART.pts[i0][0], CHART.pts[i0 + 1][0], fr), py = mix(CHART.pts[i0][1], CHART.pts[i0 + 1][1], fr);
+  const to = clamp(tipO.at(t));
+  $('guide').setAttribute('x1', px); $('guide').setAttribute('x2', px); $('guide').style.opacity = to;
+  $('dot').setAttribute('cx', px); $('dot').setAttribute('cy', py); $('dot').style.opacity = to;
+  const ni = Math.round(tx);
+  $('tipM').textContent = CHART.months[ni] + ' 2026'; $('tipV').textContent = '$' + CHART.vals[ni].toFixed(1) + 'k';
+  Object.assign($('tip').style, { left: (px - 46) + 'px', top: (py - 62 - 6 * (1 - to)) + 'px', opacity: to, filter: to < 0.99 ? `blur(${((1 - to) * 6).toFixed(2)}px)` : 'none' });
+  // palette
+  const q = queryAt(t);
+  $('qText').textContent = q || 'Search commands…';
+  $('qText').style.color = q ? '#111' : '#A5A29C';
+  const qw = q ? measure(q) : 0;
+  const typing = QUERY.some(([tt]) => t >= tt && t < tt + 0.35);
+  $('caret').style.left = (56 + qw + 1) + 'px';
+  $('caret').style.opacity = (typing || (t / BEAT) % 1 < 0.5) ? 1 : 0;
+  const ek = clamp(enterK.at(t));
+  const hb = [241, 239, 235].map((v, i) => mix(v, BLACK[i], ek));
+  Object.assign($('hl').style, { top: (ROW(0)) + 'px', background: rgb(hb) });
+  itEls.forEach((el, i) => {
+    const o = clamp(itO[i].at(t));
+    const y = itY[i].at(t);
+    const top = Math.abs(y - ROW(0)) < 6;
+    el.style.top = y + 'px';
+    el.style.opacity = o.toFixed(3);
+    el.style.filter = o < 0.99 ? `blur(${((1 - o) * 6).toFixed(2)}px)` : 'none';
+    const k = top ? ek : 0;
+    el.style.color = rgb([17, 17, 17].map(v => mix(v, 255, k)));
+    el.querySelector('.it-k').style.color = rgb([142, 139, 133].map(v => mix(v, 200, k)));
+  });
+  // cursor
+  const cx = curX.at(t), cy = curY.at(t), hd = held(t);
+  Object.assign($('cursor').style, {
+    transform: `translate(${(cx - 4.8).toFixed(2)}px, ${(cy - 3.6).toFixed(2)}px) scale(${1 - 0.16 * hd})`,
+    opacity: clamp(curO.at(t)).toFixed(3),
+  });
+}
+const loaderProg = trk(0, [[B(1) + 0.05, 0.38], [B(2), 0.8], [B(3) - 0.06, 1], [B(4) + 0.3, 0]], P.morph);
+const mctx = document.createElement('canvas').getContext('2d');
+function measure(s) { mctx.font = '18px Geist'; return mctx.measureText(s).width; }
+window.seek = seek; window.LOOP = T;
+document.fonts.ready.then(() => { seek(0); window.READY = true; });
+if (location.hash === '#play') {
+  const t0 = performance.now();
+  const loop = () => { seek((performance.now() - t0) / 1000); requestAnimationFrame(loop); };
+  document.fonts.ready.then(loop);
+}
+</script>
+</body>
+</html>
