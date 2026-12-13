@@ -1,0 +1,33 @@
+{
+  "_doc": "UI sound cues. beat = index on the measured grid (0 = loop start downbeat, may be fractional). Each sound's measured peak is placed on its beat.",
+  "cues": [
+    {"beat": 1,    "sfx": "press"},
+    {"beat": 2,    "sfx": "release"},
+    {"beat": 3,    "sfx": "tick"},
+    {"beat": 4,    "sfx": "success"},
+    {"beat": 5,    "sfx": "swoosh_s"},
+    {"beat": 6,    "sfx": "swoosh"},
+    {"beat": 7,    "sfx": "press"},
+    {"beat": 8,    "sfx": "grab"},
+    {"beat": 9,    "sfx": "tick"},
+    {"beat": 10,   "sfx": "release"},
+    {"beat": 11,   "sfx": "swoosh_s"},
+    {"beat": 12,   "sfx": "grab"},
+    {"beat": 13,   "sfx": "rubber"},
+    {"beat": 14,   "sfx": "release"},
+    {"beat": 15,   "sfx": "swoosh_s"},
+    {"beat": 16,   "sfx": "toggle"},
+    {"beat": 17,   "sfx": "swoosh_s"},
+    {"beat": 18,   "sfx": "press"},
+    {"beat": 19,   "sfx": "press"},
+    {"beat": 20,   "sfx": "swoosh"},
+    {"beat": 21,   "sfx": "tick"},
+    {"beat": 22,   "sfx": "tick"},
+    {"beat": 23,   "sfx": "press"},
+    {"beat": 24,   "sfx": "key"},
+    {"beat": 24.5, "sfx": "key"},
+    {"beat": 25,   "sfx": "enter"},
+    {"beat": 26,   "sfx": "pop"},
+    {"beat": 27,   "sfx": "swoosh_s"}
+  ]
+}
