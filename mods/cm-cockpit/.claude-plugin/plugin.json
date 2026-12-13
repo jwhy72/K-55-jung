@@ -1,0 +1,1 @@
+{ "name": "cm-cockpit", "version": "0.1.0", "description": "CM 작업 현황 패널 + 서브에이전트 모델 자동 선택(Haiku/Sonnet/Opus)", "types": "./types/index.d.ts" }
