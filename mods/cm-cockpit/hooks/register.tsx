@@ -23,16 +23,34 @@ function pick(text: string): { model: string; reason: string } {
   return { model: 'sonnet', reason: '일반 작업' }
 }
 
+const MARK = { running: '●', completed: '✓', failed: '✗', stopped: '■' } as const
+
+function summary(model: string, list: AgentRow[], s: Stats): string {
+  const lines = [
+    `세션 모델: ${model}`,
+    `작업 횟수: 수정 ${s.edits} · 명령 ${s.bash} · 조회 ${s.reads} · 웹 ${s.web}`,
+    `서브에이전트: ${list.filter(a => a.status === 'running').length} 실행 중 / ${list.length}`,
+    ...(list.length === 0
+      ? ['  (아직 없음)']
+      : list.slice(-10).map(a => `  ${MARK[a.status]} ${a.desc} → ${a.model} · ${a.reason}`)),
+    `최근 수정 파일:`,
+    ...(s.files.length === 0 ? ['  (없음)'] : s.files.map(f => `  ${f}`)),
+  ]
+  return lines.join('\n')
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'cm', description: 'CM 작업 현황 패널 열기' })
-    void $.ui.open({ id: PANE, title: TITLE })
+    await $.command.register({ name: 'cm', description: 'CM 작업 현황 보기 (패널 + 텍스트 요약)' })
     return next(e)
   })
 
+  // 패널을 띄우지 못하는 화면(클라우드·모바일 등)에서도 보이도록 요약을 텍스트로 함께 돌려준다
   on('command.run', { command: 'cm' }, async $ => {
-    await $.ui.open({ id: PANE, title: TITLE })
-    return { text: 'CM 작업 현황 패널을 열었습니다.' }
+    const opened = await $.ui.open({ id: PANE, title: TITLE })
+    const text = summary(await $.session.model(), await read($, agents), await read($, stats))
+    const where = opened.isPlaced ? '패널: 열림' : `패널: 이 화면에서는 표시 불가 (${opened.reason}) → 아래 텍스트로 대신 표시`
+    return { text: `${where}\n\n${text}` }
   })
 
   // ③ 서브에이전트 모델 자동 선택: 호출자가 모델을 지정하지 않았을 때만 개입
@@ -75,12 +93,27 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // 토스트가 안 보이는 화면용: 입력창 위 한 줄에 최근 모델 배정 표시
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const list = await read($, agents)
+    const last = list[list.length - 1]
+    if (e.props.hasSurvey || !last) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    const running = list.filter(a => a.status === 'running').length
+    return (
+      <Box>
+        <Text dimColor>
+          CM │ 서브에이전트 {running} 실행 중 │ 최근 {MARK[last.status]} {last.desc} → {last.model} ({last.reason})
+        </Text>
+      </Box>
+    )
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
     const list = await read($, agents)
     const s = await read($, stats)
     const model = await $.session.model()
-    const mark = { running: '●', completed: '✓', failed: '✗', stopped: '■' } as const
 
     return (
       <Box flexDirection="column">
@@ -93,7 +126,7 @@ export const register: Register = on => {
         {list.length === 0 && <Text dimColor>아직 없음. 작업을 맡기면 난이도별로 모델을 자동 배정합니다.</Text>}
         {list.slice(-10).map(a => (
           <Text dimColor={a.status !== 'running'}>
-            {mark[a.status]} {a.desc} — {a.model} · {a.reason}
+            {MARK[a.status]} {a.desc} — {a.model} · {a.reason}
           </Text>
         ))}
         <Text> </Text>
